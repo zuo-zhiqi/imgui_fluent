@@ -1,0 +1,319 @@
+# API 总览
+
+所有接口都在 `namespace Fluent` 下, 包含 `#include "im_fluent.h"` 即可全部拿到
+(只有 `platform/win32_title_bar.h` 需要单独包含, 因为它会拉进 `windows.h`)。
+
+约定: **交互触发的那一帧返回 `true`**, 与 ImGui 一致; `Begin*/End*` 必须成对调用,
+`Begin` 返回 `false` 时 `End` 仍然要调。
+
+- [主题与字体](#主题与字体)
+- [文字](#文字)
+- [按钮](#按钮)
+- [选择控件](#选择控件)
+- [数值与输入](#数值与输入)
+- [容器与布局](#容器与布局)
+- [列表与导航](#列表与导航)
+- [菜单 / 提示](#菜单--提示)
+- [图表](#图表)
+- [弹层: Toast 与 Dialog](#弹层-toast-与-dialog)
+- [标题栏](#标题栏)
+- [设置持久化](#设置持久化)
+- [动画状态](#动画状态)
+
+## 主题与字体
+
+```cpp
+IMGUI_API void ApplyTheme(bool dark);
+IMGUI_API bool LoadFonts(float base_size = 16.0f, bool with_cjk = true);
+IMGUI_API ImFont* GetIconFont();          // 可能为 nullptr
+
+extern IMGUI_API Palette g_palette;       // 27 个 WinUI 色彩令牌
+extern IMGUI_API Metrics g_metrics;       // 14 个 WinUI 度量
+```
+
+| 接口 | 说明 |
+| --- | --- |
+| `ApplyTheme(dark)` | 安装 WinUI 3 主题。同时改写 `ImGuiStyle`(圆角/留白/边框/配色)与 `g_palette`, 所以原生 ImGui 控件也变成 Fluent 观感。要在 `ImGui::StyleColorsDark/Light()` 之后调。 |
+| `LoadFonts(base_size, with_cjk)` | 加载 Segoe UI Variable Text / Segoe UI 作基础字体并把 `style.FontSizeBase` 设为 `base_size`; `with_cjk` 时合并微软雅黑; 图标字体(Segoe Fluent Icons → MDL2 Assets)成功则供 `IconButton`、树形箭头、NumberBox 按钮使用。字体缺失返回 `false`, 不 assert。 |
+| `g_palette` | 未做 alpha 合成的源色(`TextPrimary`…`Info`), 控件在悬停/按压动画里混合它们。可以直接读来画自定义内容。 |
+| `g_metrics` | 逻辑像素度量: `ControlHeight=32`、`CornerRadius=4`、`OverlayCornerRadius=8`、`CheckSize=20`、`SwitchW/H=40/20`、`ToastWidth=360`、`DialogWidth=420` 等。改这里即可整体调整控件比例(改完要重画一帧)。 |
+
+`enum class ButtonVariant { Standard, Accent, Subtle, Hyperlink }`
+`enum class TextVariant  { Caption, Body, BodyStrong, Subtitle, Title, Display, Count }`
+
+## 文字
+
+```cpp
+IMGUI_API void Text(TextVariant variant, const char* fmt, ...);
+IMGUI_API void ColoredText(TextVariant variant, const ImVec4& col, const char* fmt, ...);
+IMGUI_API void TextCaption(const char* fmt, ...);      // 12px 次级说明
+IMGUI_API void TextBody(const char* fmt, ...);         // 正文
+IMGUI_API void TextSubtitle(const char* fmt, ...);     // 卡片标题
+IMGUI_API void TextTitle(const char* fmt, ...);        // 页标题
+IMGUI_API void TextDisplay(const char* fmt, ...);      // 大字号展示
+IMGUI_API void PushText(TextVariant variant);          // 之后用原生 ImGui::Text 也带样式
+IMGUI_API void PopText();
+```
+
+全部支持 `printf` 风格格式化。`PushText/PopText` 给"想用原生 `ImGui::Text` 但要保持字号与颜色"的场合。
+
+## 按钮
+
+```cpp
+IMGUI_API bool Button(const char* label, ButtonVariant variant = ButtonVariant::Standard);
+IMGUI_API bool AccentButton(const char* label);        // = Button(label, Accent)
+IMGUI_API bool SubtleButton(const char* label);
+IMGUI_API bool HyperlinkButton(const char* label);
+IMGUI_API bool ButtonEx(const char* label, ButtonVariant variant, const ImVec2& size_arg);
+IMGUI_API bool IconButton(ImWchar glyph, const char* str_id = nullptr, const ImVec2& size = ImVec2(0, 0));
+IMGUI_API bool ToggleButton(const char* label, bool* value, const char* on_label = nullptr, const char* off_label = nullptr);
+```
+
+- 四种变体对应 WinUI 的 Standard / Accent / Subtle / Hyperlink Button, 悬停与按压有颜色过渡。
+- `ButtonEx` 的 `size_arg.x = -1` 表示占满可用宽度。
+- `IconButton` 传 Segoe 字形码点(`Fluent::Icon::Save` 等, 见 `fluent_icons.h`), 表外码点直接用数字。
+- `ToggleButton` 是"按钮本体当开关", 不是 `ToggleSwitch`。
+
+## 选择控件
+
+```cpp
+IMGUI_API bool CheckBox(const char* label, bool* value);
+IMGUI_API bool RadioButton(const char* label, bool active);
+IMGUI_API bool RadioButton(const char* label, bool* value, bool v_button);
+IMGUI_API bool RadioButton(const char* label, int* value, int v_button);
+IMGUI_API bool ToggleSwitch(const char* label, bool* value, const char* on_text = "On", const char* off_text = "Off");
+IMGUI_API bool Selectable(const char* label, bool selected = false, const ImVec2& size = ImVec2(0, 0));
+IMGUI_API bool Selectable(const char* label, bool* p_selected, const ImVec2& size = ImVec2(0, 0));
+IMGUI_API void Badge(const char* text, const ImVec4& bg = ImVec4(0, 0, 0, 0));
+```
+
+`CheckBox` / `RadioButton` 的方框与标签一起构成命中区; 选中动画(对勾、强调色填充)按帧收敛。
+`Badge` 是 WinUI InfoBadge 式的小圆角标签, `bg` 省略时用强调色。
+
+## 数值与输入
+
+```cpp
+IMGUI_API bool InputText(const char* label, char* buf, size_t buf_size, ImGuiInputTextFlags flags = 0);
+IMGUI_API bool InputTextMultiline(const char* label, char* buf, size_t buf_size,
+                                  const ImVec2& size = ImVec2(-1.0f, 0.0f), ImGuiInputTextFlags flags = 0);
+IMGUI_API bool InputInt(const char* label, int* v, int step = 1, int step_fast = 100, ImGuiInputTextFlags flags = 0);
+IMGUI_API bool InputFloat(const char* label, float* v, float step = 0.0f, float step_fast = 0.0f, const char* fmt = "%.3f", ImGuiInputTextFlags flags = 0);
+IMGUI_API bool InputDouble(const char* label, double* v, double step = 0.0, double step_fast = 0.0, const char* fmt = "%.6f", ImGuiInputTextFlags flags = 0);
+IMGUI_API bool NumberFloat(const char* label, float* v, float step = 1.0f, float v_min = 0.0f, float v_max = 0.0f, const char* fmt = "%.1f");
+IMGUI_API bool NumberInt(const char* label, int* v, int step = 1, int v_min = 0, int v_max = 0);
+IMGUI_API bool SliderFloat(const char* label, float* v, float v_min, float v_max, const char* fmt = "%.1f");
+IMGUI_API bool SliderInt(const char* label, int* v, int v_min, int v_max, const char* fmt = "%d");
+IMGUI_API bool DragFloat(const char* label, float* v, float v_speed = 1.0f, float v_min = 0.0f, float v_max = 0.0f, const char* fmt = "%.3f", ImGuiSliderFlags flags = 0);
+IMGUI_API bool DragInt(const char* label, int* v, float v_speed = 1.0f, int v_min = 0, int v_max = 0, const char* fmt = "%d", ImGuiSliderFlags flags = 0);
+IMGUI_API bool ColorEdit3(const char* label, float col[3], ImGuiColorEditFlags flags = 0);
+IMGUI_API bool ColorEdit4(const char* label, float col[4], ImGuiColorEditFlags flags = 0);
+IMGUI_API bool ColorPicker3(const char* label, float col[3], ImGuiColorEditFlags flags = 0);
+IMGUI_API bool ColorPicker4(const char* label, float col[4], ImGuiColorEditFlags flags = 0, const float* ref_col = NULL);
+```
+
+- `Input*` 是 WinUI 的"上方 Header + 底部单线"样式(聚焦时底线变强调色)。
+- `NumberFloat/NumberInt` 是 NumberBox: 左右各一个 `−` / `+` 图标按钮, 带 min/max 夹取。
+- `Slider*` 用 WinUI 的滑珠(常态半径 10, 按压放大)与 4px 轨道。
+- 颜色系列在原生 ImGui 的颜色控件外面套 Fluent 留白与描边, 行为与原生一致。
+
+## 容器与布局
+
+```cpp
+IMGUI_API bool BeginCard(const char* str_id);
+IMGUI_API void EndCard();
+IMGUI_API void Separator();
+IMGUI_API void ProgressBar(float fraction, const ImVec2& size_arg = ImVec2(-1.0f, 0.0f), const char* label = nullptr);
+IMGUI_API void ProgressRing(float size = 32.0f);
+```
+
+- `BeginCard` 画一张 `CardBackground` + 1px 描边 + 8px 圆角的 WinUI SettingsCard, 内部留统一内边距;
+  返回 `true` 表示内容需要绘制(裁剪掉时仍会走 `EndCard`)。
+- `ProgressRing` 是不确定进度圆环, **需要每帧调用**才能转起来。
+
+## 列表与导航
+
+```cpp
+IMGUI_API void BeginNavigationView(const char* id, float expanded_width = 240.0f);
+IMGUI_API void EndNavigationView();
+IMGUI_API void NavPaneTitle(const char* title);
+IMGUI_API bool NavItem(const char* label, ImWchar glyph = 0, bool selected = false);
+IMGUI_API void NavPaneFooter(int rows = 1);
+
+IMGUI_API bool BeginListBox(const char* label, const ImVec2& size = ImVec2(0.0f, 0.0f));
+IMGUI_API void EndListBox();
+IMGUI_API bool BeginTable(const char* str_id, int columns, ImGuiTableFlags flags = 0,
+                          const ImVec2& outer_size = ImVec2(0.0f, 0.0f), float inner_width = 0.0f);
+IMGUI_API void EndTable();
+IMGUI_API bool TreeNode(const char* label);
+IMGUI_API bool TreeNodeEx(const char* label, bool default_open);
+IMGUI_API void TreePop();
+IMGUI_API bool CollapsingHeader(const char* label, bool default_open = false);
+IMGUI_API bool BeginTabBar(const char* str_id, ImGuiTabBarFlags flags = 0);
+IMGUI_API void EndTabBar();
+IMGUI_API bool BeginTabItem(const char* label, bool* p_open = NULL, ImGuiTabItemFlags flags = 0);
+IMGUI_API void EndTabItem();
+```
+
+`BeginNavigationView` 是 WinUI `NavigationView(Left)`: 顶部自带汉堡按钮, 点击在"展开 / 紧凑(仅图标)"
+之间切换并带动画; `NavPaneFooter(rows)` 预留 `rows` 行使后续条目贴底(设置项常用)。
+要让它贴住窗口左边缘, 宿主窗口得先把 `ImGuiStyleVar_WindowPadding` 置 0(在 `ImGui::Begin` 之前压栈)。
+右侧内容列若自带菜单栏, 子窗口需要 `ImGuiChildFlags_AlwaysUseWindowPadding`, 否则内边距会被清零。
+
+`BeginTable` / `BeginTabBar` / 树形系列是对应原生控件的 Fluent 包装(单元格留白、行分隔线、
+选中底色、展开箭头用图标字体), 参数语义与原生一致。
+
+## 菜单 / 提示
+
+```cpp
+IMGUI_API bool BeginMenuBar();            IMGUI_API void EndMenuBar();
+IMGUI_API bool BeginMainMenuBar();        IMGUI_API void EndMainMenuBar();
+IMGUI_API bool BeginMenu(const char* label, bool enabled = true);  IMGUI_API void EndMenu();
+IMGUI_API bool MenuItem(const char* label, const char* shortcut = NULL, bool selected = false, bool enabled = true);
+IMGUI_API bool MenuItem(const char* label, const char* shortcut, bool* p_selected, bool enabled = true);
+IMGUI_API bool BeginPopup(const char* str_id, ImGuiWindowFlags flags = 0);
+IMGUI_API bool BeginPopupContextItem(const char* str_id = NULL, ImGuiPopupFlags popup_flags = 1);
+IMGUI_API void EndPopup();
+IMGUI_API bool BeginTooltip();            IMGUI_API void EndTooltip();
+IMGUI_API void Tooltip(const char* text);
+```
+
+`Tooltip(text)` 是一行式提示(自己管 `Begin/End`), 需要富内容时用 `BeginTooltip/EndTooltip`。
+
+## 图表
+
+```cpp
+IMGUI_API void PlotLines(const char* label, const float* values, int values_count, int values_offset = 0,
+                         const char* overlay_text = NULL, float scale_min = FLT_MAX, float scale_max = FLT_MAX,
+                         ImVec2 graph_size = ImVec2(0.0f, 0.0f));
+IMGUI_API void PlotHistogram(/* 同上 */);
+```
+
+折线用强调色描边 + 半透明填充, 直方图用强调色柱体, 网格线走 `Divider` 令牌。
+
+## 弹层: Toast 与 Dialog
+
+### Toast(右下角气泡)
+
+```cpp
+enum class ToastVariant { Info, Success, Warning, Error };
+
+IMGUI_API ImGuiID ShowToast(const char* title, const char* body = nullptr,
+                            ToastVariant variant = ToastVariant::Info, float duration = 5.0f);
+IMGUI_API ToastManager& Toasts();
+
+class ToastManager {
+    ImGuiID Show(...);                 // 同 ShowToast, 返回可用于 Dismiss 的 id
+    void    Dismiss(ImGuiID id);       // id == 0 表示关闭全部
+    void    Clear();                   // 不做淡出, 立即清空
+    int     Count() const;             // 队列里的条数(含正在淡出的)
+    void    SetMaxVisible(int n);      // 默认 4, 超限时最旧的先退出
+    ImGuiID Render(const ImVec2& anchor = ImVec2(-16.0f, -16.0f));  // 返回本帧被点掉的条 id
+    ImVector<ToastEntry> Items;        // 白盒: 测试与自定义绘制可读
+};
+```
+
+- **每帧在所有窗口之后调一次 `Toasts().Render()`**, 它同时负责计时、淡入淡出与命中。
+- `duration < 0` 表示常驻(只能手动 `Dismiss` 或点掉); 鼠标悬停在卡片上会暂停倒计时。
+- `anchor` 语义: 负值 = 距工作区右/下边缘的留白; 正值 = 从工作区左上角起的绝对偏移。
+- 卡片宽度取 `g_metrics.ToastWidth`(默认 360), 正文按卡片宽度自己断行(中文无空格也能折)。
+- 弹层窗口**不能**带 `ImGuiWindowFlags_NoBringToFrontOnFocus`, 否则会被压到主窗口底下看不见
+  (见 `getting-started.md` 的坑表)。
+
+### ContentDialog(模态对话框)
+
+```cpp
+enum class DialogButtons { Ok, OkCancel, YesNo, YesNoCancel };
+enum class DialogResult  { None, Primary, Secondary, Close };
+
+IMGUI_API void OpenDialog(const char* id);
+IMGUI_API void CloseDialog(const char* id);
+IMGUI_API bool IsDialogOpen(const char* id);
+IMGUI_API bool BeginDialog(const char* id, const char* title, const ImVec2& size_arg = ImVec2(0, 0));
+IMGUI_API void DialogFooter(DialogButtons buttons, const char* primary_label = nullptr,
+                            const char* secondary_label = nullptr, const char* close_label = nullptr);
+IMGUI_API DialogResult EndDialog();
+IMGUI_API bool MessageDialog(const char* id, const char* title, const char* message,
+                             DialogButtons buttons = DialogButtons::Ok, DialogResult* out_result = nullptr);
+```
+
+```cpp
+if (Fluent::Button("删除")) Fluent::OpenDialog("del");
+if (Fluent::BeginDialog("del", "删除文件")) {
+    Fluent::TextBody("确定要删除这 3 个文件吗?");
+    Fluent::DialogFooter(Fluent::DialogButtons::YesNoCancel);
+}
+if (Fluent::EndDialog() == Fluent::DialogResult::Primary) { /* 真的删 */ }
+```
+
+- `OpenDialog/CloseDialog` 只记录一次请求, 真正开合发生在 `BeginDialog/EndDialog` 里, 所以
+  **同一帧内调用顺序无关**, 而关闭那一帧仍然可见并返回 `DialogResult::Close`。
+- 对话框居中于工作区, 宽度取 `size_arg.x` 或 `g_metrics.DialogWidth`, 高度随内容自适应;
+  默认按钮(Primary)吃回车, Esc 等同 Close/取消。
+- `BeginDialog` 返回 `false` 时 `EndDialog()` 依然必须调用(它自己会判空)。
+- 只要一段说明文字加标准按钮时用 `MessageDialog`, 结果从 `out_result` 拿。
+
+## 标题栏
+
+```cpp
+IMGUI_API void  TitleBar(const TitleBarConfig& cfg, TitleBarEvents* out_events = nullptr);
+IMGUI_API float TitleBarHeight();                       // 已乘窗口 DPI
+IMGUI_API void  TitleBarSetMaximized(bool maximized);   // 非 Win32 后端需要自己同步
+IMGUI_API bool  TitleBarIsMaximized();
+IMGUI_API bool  TitleBarGetHits(TitleBarHits* out);     // 命中矩形, ImGui 坐标系
+
+struct TitleBarConfig { const char* title; ImWchar icon; bool show_minimize, show_maximize, show_close; };
+struct TitleBarEvents { bool minimize, toggle_maximize, close; };
+```
+
+Win32 接线在 `platform/win32_title_bar.h`:
+
+```cpp
+IMGUI_API bool Win32TitleBarInstall(HWND hwnd);   // 建窗后一次: 非客户区压成 0, 保留缩放/最大化样式
+IMGUI_API bool Win32TitleBarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, LRESULT* out);
+```
+
+用法见 [getting-started.md 第 5 节](getting-started.md#5-自绘标题栏win32)。
+
+## 设置持久化
+
+```cpp
+class Settings {
+    void Clear();  bool Has(const char* key) const;
+    void SetBool(const char* key, bool v);      void SetInt(const char* key, long long v);
+    void SetFloat(const char* key, double v);   void SetString(const char* key, const char* v);
+    bool          GetBool(const char* key, bool def = false) const;
+    long long     GetInt(const char* key, long long def = 0) const;
+    double        GetFloat(const char* key, double def = 0.0) const;
+    const char*   GetString(const char* key, const char* def = "") const;
+    bool Dirty() const;   void MarkClean();
+
+    bool Parse(const char* json);                  // 替换当前内容
+    int  ToJson(char* buf, size_t buf_size) const; // snprintf 协议: 返回需要的字节数(含 0)
+    bool Load(const char* path);   bool Save(const char* path) const;
+
+    static bool EnsureDirectoryForFile(const char* file_path);
+    static int  DefaultPath(char* buf, size_t buf_size, const char* app_name,
+                            const char* file_name = "settings.json");
+    ImVector<Entry> Entries;   // 白盒: Entry{ key[64], type, b, i, f, s[160] }
+};
+```
+
+- 读写标准 JSON 文本, 外部工具同样能编辑; 但只支持"一个对象、值都是标量", 遇到嵌套对象/数组
+  `Parse()` **整份失败**(all-or-nothing, 不猜语义)。
+- 容量: 键 63 字节, 字符串值 159 字节。`Set` 超长截断, `Parse` 超长整份失败。
+- `DefaultPath` 只拼字符串不建目录(Win: `%APPDATA%\<app>\<file>`; 其它: `$XDG_CONFIG_HOME` 或 `~/.config`);
+  拿不到配置目录时返回 0。`Save` 内部会逐级建目录。
+- 类型不符时尽量安全转换(数字→bool 按 `!= 0`), 转不动就退回 `def`。
+
+## 动画状态
+
+悬停/按压/选中的中间值存在库内一张定长表里(`Detail::AnimationStore`), 有硬上限与空闲回收,
+所以内存有界。对外只有两个调试入口:
+
+```cpp
+IMGUI_API int  AnimationStateCount();   // 当前存活通道数
+IMGUI_API void ResetAnimationStates();  // 全部丢弃(销毁/重建 ImGui 上下文之间可选调用)
+```
+
+队列型状态(Toast / Dialog)不挂在这张表上, 而是存在条目自己身上 —— 表按"这一帧有没有被画到"回收,
+队列条目却要在没画到的帧里继续计时, 两者语义不同。

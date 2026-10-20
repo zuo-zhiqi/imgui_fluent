@@ -1,0 +1,77 @@
+# 更新日志
+
+遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循
+[语义化版本](https://semver.org/lang/zh-CN/)。本文件记录 `fluent` 库自身的发布历史。
+
+目标 Dear ImGui 版本是 1.93.0 WIP(docking 分支, `IMGUI_VERSION_NUM = 19297`)，
+默认由 CMake `FetchContent` 拉取上游 tag `v1.93.0-docking`。
+
+## [0.1.0] - 2026-10-20
+
+首个公开版本。
+
+### 新增
+
+- **Fluent 主题** `Fluent::ApplyTheme(dark)`: WinUI 3 色彩令牌(强调色、卡片、文本、描边)、
+  32px 控件高度、4px 圆角等度量，同时改写原生 ImGui 控件的观感。
+- **字体加载** `Fluent::LoadFonts()`: 自动探测 Segoe UI Variable / 微软雅黑 / Segoe Fluent Icons，
+  失败返回 `false` 而不 assert，界面退化为默认字体。
+- **27 组控件**(一个控件一个文件, 位于 `widgets/`): 按钮/文本框/下拉/复选框/开关/滑块/进度条/
+  导航/选项卡/卡片/列表/表格/图表等, 交互语义保持 ImGui 惯例(触发时返回 `true`)。
+- **Toast 通知队列** `Fluent::ShowToast()` / `Toasts().Render()`: 四种变体、自动断行(中文无空格也能折)、
+  淡入淡出、悬停暂停倒计时、`SetMaxVisible` 限流、点卡片或叉关闭。
+- **ContentDialog 模态对话框** `OpenDialog/BeginDialog/DialogFooter/EndDialog` 与一步式 `MessageDialog`:
+  居中于工作区、高度随内容自适应、默认按钮吃回车、Esc 当取消。
+- **JSON 设置持久化** `Fluent::Settings`: 扁平标量 JSON, `Parse` 全有或全无, `Save` 自动逐级建目录,
+  `DefaultPath()` 走 `%APPDATA%` / `$XDG_CONFIG_HOME`, 返回协议按 snprintf 风格。
+- **自绘标题栏** `Fluent::TitleBar()`(纯 ImGui 绘制, 不碰平台头文件)+ `platform/win32_title_bar.*`
+  (把非客户区压成 0 但保留 `WS_THICKFRAME/WS_MINIMIZEBOX/WS_MAXIMIZEBOX`, 于是缩放、贴边吸附、
+  任务栏预览、Win11 圆角阴影都还在)。
+- **动画状态回收**: 悬停/按压/选中的中间值从 `ImGui::GetStateStorage()` 换成库内定长表
+  `Detail::AnimationStore`(上限 512 通道、空闲 2 秒回收、最多每 0.5 秒扫一次、满了按 LRU 挤掉),
+  内存有界; 换 ImGui 上下文时整表作废, 除指针比对外额外用"时间倒退"作信号(销毁后重建很可能拿回同一块内存)。
+  调试入口 `AnimationStateCount()` / `ResetAnimationStates()`。
+- **独立 CMake 工程**: 仓库根即库根, `add_subdirectory` 后链接 `fluent::fluent` 即可。
+  imgui 目标按四档解析: 已有 target → `FLUENT_IMGUI_ROOT` 源码树 → `FetchContent`
+  (默认 tag `v1.93.0-docking`, 可改 `FLUENT_IMGUI_FETCH_URL`/`_TAG`/`_SHALLOW` 或关掉 `FLUENT_IMGUI_FETCH`)
+  → `FATAL_ERROR`。新增开关 `FLUENT_BUILD_DEMO` / `FLUENT_BUILD_TESTS`。
+- **演示程序** `examples/im_fluent_demo`: 6 个页面、明暗主题切换、标题栏、Toast、对话框；
+  支持脚本模式 `--page/--theme/--size/--pos/--exit-after/--no-ini/--frozen/--hover=KEY/--click=KEY/--probe-list`,
+  13 个控件 KEY, 鼠标事件注入 ImGui 队列而非系统输入。
+- **headless 单元测试** `tests/fluent_tests.cpp`(409 项断言, 无窗口无 GPU, 挂 `ctest`): 主题令牌实测取值、
+  样式接线、颜色/ID 辅助、Settings 的内存/JSON/落盘/拒绝坏输入、动画表收敛与回收、全部控件多帧冒烟、
+  Toast 队列计时与限流、Toast 的 draw data 层级、Dialog 开关时机。
+- **三个 PowerShell 视觉回归工具** `tools/capture_visuals.ps1`(8 个基线用例)、
+  `tools/compare_visuals.ps1`(像素比对 + 差异标注图 + 门禁阈值)、
+  `tools/interaction_smoke.ps1`(8 个交互用例, 含两个元用例)。抓图只用
+  `PrintWindow(PW_RENDERFULLCONTENT)`, 不抢焦点不动光标。
+- **发布配套**: `.github/workflows/ci.yml`(windows-latest: configure + build + ctest)、
+  `.gitignore`(构建产物与截图目录)、`.gitattributes`(强制 `.bat` 用 CRLF)、
+  README 截图 `docs/assets/demo-home.png`。
+- **中文文档**: `README.md`、`docs/zh-CN/getting-started.md`、`api-overview.md`、`demo.md`、
+  本文件、`LICENSE`、`NOTICE.md`。
+
+### 变更
+
+- **仓库根就是库根**: 演示程序从上游 Dear ImGui 的 `examples/` 移到本仓库 `examples/im_fluent_demo/`;
+  文档与工具里的路径全部改成相对仓库根。拿不到本地 imgui 源码时自动 FetchContent 兜底,
+  外部工程不再需要先准备一份 imgui 树。
+- 枚举全部 `enum class` 化(`ButtonVariant` / `TextVariant` / `ToastVariant` / `DialogButtons` /
+  `DialogResult`), 图标字形集中到 `fluent_icons.h` 的 `Fluent::Icon::` 常量表。
+- 一个控件一个文件: `widgets/<控件>.h/.cpp` 共 27 组, `im_fluent.h` 只做汇总包含。
+- 视觉回归的默认像素容差从 8 降到 2: 容差 8 会把 WinUI 真实的悬停高亮(只有几个色阶的差)当噪声吃掉。
+
+### 修复
+
+- **Toast 气泡看不见**: 卡片窗口带了 `ImGuiWindowFlags_NoBringToFrontOnFocus`, 而这个标记在 ImGui 里是
+  建窗口时 `push_front` 到 `g.Windows`, `g.Windows` 又是从后往前画的 —— 气泡被压到主窗口底下,
+  队列有内容、顶点也生成了, 屏幕上却一个像素都没有。去掉该标记(不抢键盘焦点靠 `NoFocusOnAppearing`),
+  并加了 `toast layering` 单测守住这条不变量。
+- **脚本点击落空**: 演示程序的控件矩形只在第一帧量一次, 而卡片入场动画会把版面往下推上百像素,
+  于是注入的点击打在空白处(现象是"退出码 0、画面几乎没变")。改成每帧重量。
+- MSVC 下库与测试统一加 `/utf-8`, 避免中文字面量按本地代码页解读; 另加 `_CRT_SECURE_NO_WARNINGS`
+  (`getenv`/`fopen`/`strcat` 是标准 C, MSVC 却给它们发 C4996), 现在两种编译器零警告构建。
+- `capture_visuals.ps1 -Cases a,b`: 经 `powershell -File` 传进来时逗号串不会自动拆成数组,
+  脚本自己按逗号拆, 用例名里带逗号也不再误判。
+- `tools/visual_lib.ps1` 找不到固定路径里的 exe 时会兜底递归搜一次 `build/`, 多配置生成器(VS)
+  的 `Release/` 子目录布局也能直接跑三个工具。

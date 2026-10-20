@@ -1,0 +1,8 @@
+* text=auto
+
+# .bat 必须是 CRLF, 否则 cmd 解析中文注释会报 "xxx was unexpected at this time."
+*.bat text eol=crlf
+
+*.png binary
+*.ttf binary
+*.ttc binary

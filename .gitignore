@@ -1,0 +1,40 @@
+# 构建产物
+build/
+build-*/
+out/
+obj_msvc/
+msvc/
+*.obj
+*.o
+*.pdb
+*.ilk
+*.idb
+*.lib
+*.exp
+*.exe
+*.dll
+*.so
+*.dylib
+
+# IDE / CMake
+.vs/
+.vscode/
+.idea/
+CMakeUserPresets.json
+compile_commands.json
+
+# 运行时状态
+imgui.ini
+*.log
+
+# 视觉回归输出
+visual_captures/
+visual_smoke/
+visual_compare/
+captures/
+smoke_out/
+
+# 系统垃圾
+Thumbs.db
+desktop.ini
+.DS_Store
