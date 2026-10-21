@@ -15,7 +15,7 @@
 - [列表与导航](#列表与导航)
 - [菜单 / 提示](#菜单--提示)
 - [图表](#图表)
-- [弹层: Toast 与 Dialog](#弹层-toast-与-dialog)
+- [弹层: Toast / MessageBar / Dialog](#弹层-toast--messagebar--dialog)
 - [标题栏](#标题栏)
 - [设置持久化](#设置持久化)
 - [动画状态](#动画状态)
@@ -84,11 +84,25 @@ IMGUI_API bool RadioButton(const char* label, int* value, int v_button);
 IMGUI_API bool ToggleSwitch(const char* label, bool* value, const char* on_text = "On", const char* off_text = "Off");
 IMGUI_API bool Selectable(const char* label, bool selected = false, const ImVec2& size = ImVec2(0, 0));
 IMGUI_API bool Selectable(const char* label, bool* p_selected, const ImVec2& size = ImVec2(0, 0));
+IMGUI_API bool BeginCombo(const char* label, const char* preview_value, ImGuiComboFlags flags = 0);
+IMGUI_API void EndCombo();
+IMGUI_API bool BeginComboEx(const char* label, const char* preview_value, ImVec2 popup_size,
+                            ImGuiComboFlags flags = 0);
+IMGUI_API bool MultiSelectComboBox(const char* label, const char* const* items, int count,
+                                   bool* selected, const char* preview = nullptr);
 IMGUI_API void Badge(const char* text, const ImVec4& bg = ImVec4(0, 0, 0, 0));
 ```
 
 `CheckBox` / `RadioButton` 的方框与标签一起构成命中区; 选中动画(对勾、强调色填充)按帧收敛。
 `Badge` 是 WinUI InfoBadge 式的小圆角标签, `bg` 省略时用强调色。
+
+`BeginCombo/EndCombo` 包装原生 `ImGui::BeginCombo`: 标签由 `PreLabel` 画在控件上方(与库里其它控件一致,
+传进去的 `label` 只参与生成 ID), 弹层条目在 `BeginCombo` 返回 `true` 时绘制; 与 ImGui 惯例一样,
+返回 `false` 时 `EndCombo` 仍然要调。`BeginComboEx` 只是额外把弹层尺寸钉成 `popup_size`
+(`ImGuiCond_Always`), 其余行为相同。
+
+`MultiSelectComboBox` 的弹层里是复选框列表, 点一项不会关闭弹层, 选择变化时返回 `true`;
+`selected` 是长度 `count` 的布尔数组。默认摘要显示"未选择 / 全部 / 前几项…", 传 `preview` 可覆盖。
 
 ## 数值与输入
 
@@ -99,6 +113,13 @@ IMGUI_API bool InputTextMultiline(const char* label, char* buf, size_t buf_size,
 IMGUI_API bool InputInt(const char* label, int* v, int step = 1, int step_fast = 100, ImGuiInputTextFlags flags = 0);
 IMGUI_API bool InputFloat(const char* label, float* v, float step = 0.0f, float step_fast = 0.0f, const char* fmt = "%.3f", ImGuiInputTextFlags flags = 0);
 IMGUI_API bool InputDouble(const char* label, double* v, double step = 0.0, double step_fast = 0.0, const char* fmt = "%.6f", ImGuiInputTextFlags flags = 0);
+IMGUI_API bool SuggestBox(const char* label, char* buf, size_t buf_size,
+                          const char* const* items, int count,
+                          int* selected = nullptr, const char* hint = nullptr);
+IMGUI_API bool KeyBinder(const char* label, ImGuiKeyChord* chord);
+IMGUI_API bool CalendarPicker(const char* label, int* year, int* month, int* day);
+IMGUI_API bool Roller(const char* label, const char* const* items, int count, int* index,
+                      int visible_rows = 3, float width = 0.0f);
 IMGUI_API bool NumberFloat(const char* label, float* v, float step = 1.0f, float v_min = 0.0f, float v_max = 0.0f, const char* fmt = "%.1f");
 IMGUI_API bool NumberInt(const char* label, int* v, int step = 1, int v_min = 0, int v_max = 0);
 IMGUI_API bool SliderFloat(const char* label, float* v, float v_min, float v_max, const char* fmt = "%.1f");
@@ -116,6 +137,14 @@ IMGUI_API bool ColorPicker4(const char* label, float col[4], ImGuiColorEditFlags
 - `DragFloat/DragInt` 不响应拖动: 按住拖动或方向键都不改值, 双击/Ctrl+单击进入文本编辑后才修改。
 - `Slider*` 用 WinUI 的滑珠(常态半径 10, 按压放大)与 4px 轨道。
 - 颜色系列在原生 ImGui 的颜色控件外面套 Fluent 留白与描边, 行为与原生一致。
+- `SuggestBox` 输入时在下方弹出不区分大小写的子串匹配列表, 上/下键选择, 回车或点击采纳;
+  采纳那一帧把完整建议写进 `buf` 并返回 `true`, 索引写进 `*selected`。`hint` 是空文本时的占位提示。
+- `KeyBinder` 点击后进入"按下按键…"监听态, 再按任意键(可带 Ctrl/Shift/Alt/Super)完成绑定;
+  Esc 取消, Backspace/Delete 清除。`chord` 写法与 ImGui 一致: `ImGuiMod_Ctrl | ImGuiKey_S`。
+- `CalendarPicker` 点击字段展开月历弹层, 周一为一周起点, 今天带描边、选中日填强调色;
+  选中某天时写回 `year/month/day` 并返回 `true`, 非法输入会被夹到合法范围。
+- `Roller` 中间一行为当前项, 上下露出相邻行; 滚轮、拖动、点击相邻行与上下方向键都能切换,
+  显示偏移带指数缓动。`visible_rows` 建议取奇数, `width <= 0` 时用 `CalcItemWidth()`。
 
 ## 容器与布局
 
@@ -126,6 +155,18 @@ IMGUI_API void Separator();
 IMGUI_API void ProgressBar(float fraction, const ImVec2& size_arg = ImVec2(-1.0f, 0.0f), const char* label = nullptr);
 IMGUI_API void ProgressRing(float size = 32.0f);
 IMGUI_API void SmoothScrollY(float rate = 20.0f);
+IMGUI_API bool FlowLayoutNext(float next_width, float spacing = 8.0f);
+
+IMGUI_API bool BeginToolBar(const char* str_id, float height = 40.0f);
+IMGUI_API void EndToolBar();
+IMGUI_API bool ToolButton(const char* label, ImWchar glyph = 0, bool selected = false,
+                          bool has_menu = false, const ImVec2& size = ImVec2(0, 0));
+IMGUI_API void ToolBarSeparator();
+
+IMGUI_API bool BeginStatusBar(const char* str_id, float height = 26.0f);
+IMGUI_API void EndStatusBar();
+IMGUI_API void StatusBarText(const char* text);
+IMGUI_API void StatusBarTextRight(const char* text);
 ```
 
 - `BeginCard` 画一张 `CardBackground` + 1px 描边 + 8px 圆角的 WinUI SettingsCard, 内部留统一内边距;
@@ -143,6 +184,14 @@ IMGUI_API void SmoothScrollY(float rate = 20.0f);
   程序调用的 `SetScrollY` 仍按原生方式生效, 并会中止正在进行的动画。`rate` 越大越快。
   它只接管纵向滚轮, `NoScrollWithMouse` 会连同横向滚轮一起关掉。
 
+- `FlowLayoutNext` 在画完一个 item 之后调用: 下一个宽度为 `next_width` 的 item 还放得进当前行时
+  自动 `SameLine` 并返回 `true`, 否则留在新行。即时模式没有"先量全部子项"的阶段, 所以调用方要
+  自己传下一个控件的预估宽度(按钮可用 `CalcTextSize(label).x + 2 * ButtonPadX`); 第一个 item 不用调。
+- `BeginToolBar` / `BeginStatusBar` 是固定高度的子窗口容器, 内部连续调用 `ToolButton` /
+  `ToolBarSeparator` / `StatusBarText` 会自动横向排版。`ToolButton` 可带图标字形与下拉箭头,
+  `has_menu` 只负责画箭头, 点击返回 `true` 后由调用方自己 `OpenPopup`。
+- `StatusBarText` 左对齐连续排列, `StatusBarTextRight` 一般作为最后一个元素右对齐。
+
 ## 列表与导航
 
 ```cpp
@@ -151,6 +200,7 @@ IMGUI_API void EndNavigationView();
 IMGUI_API void NavPaneTitle(const char* title);
 IMGUI_API bool NavItem(const char* label, ImWchar glyph = 0, bool selected = false);
 IMGUI_API void NavPaneFooter(int rows = 1);
+IMGUI_API int  BreadcrumbBar(const char* str_id, const char* const* items, int count);
 
 IMGUI_API bool BeginListBox(const char* label, const ImVec2& size = ImVec2(0.0f, 0.0f));
 IMGUI_API void EndListBox();
@@ -174,6 +224,9 @@ IMGUI_API void EndTabItem();
 
 `BeginTable` / `BeginTabBar` / 树形系列是对应原生控件的 Fluent 包装(单元格留白、行分隔线、
 选中底色、展开箭头用图标字体), 参数语义与原生一致。
+
+`BreadcrumbBar` 画一行可点击的路径层级, 最后一项按"当前页"加粗, 返回被点击项的索引(没点返回 -1)。
+总宽超过可用宽度且项数大于 3 时, 中间项折叠进省略号菜单。
 
 ## 菜单 / 提示
 
@@ -199,11 +252,16 @@ IMGUI_API void PlotLines(const char* label, const float* values, int values_coun
                          const char* overlay_text = NULL, float scale_min = FLT_MAX, float scale_max = FLT_MAX,
                          ImVec2 graph_size = ImVec2(0.0f, 0.0f));
 IMGUI_API void PlotHistogram(/* 同上 */);
+IMGUI_API void LCDNumber(const char* label, double value, int digits = 8, int decimals = 1,
+                         float height = 0.0f);
 ```
 
 折线用强调色描边 + 半透明填充, 直方图用强调色柱体, 网格线走 `Divider` 令牌。
 
-## 弹层: Toast 与 Dialog
+`LCDNumber` 以七段数码管样式显示数值, `digits` 是整数位数, `decimals` 是小数位数;
+超出位数容量时显示一排横线表示溢出, 不会悄悄裁掉高位。纯显示控件, 不接收输入。
+
+## 弹层: Toast / MessageBar / Dialog
 
 ### Toast(右下角气泡)
 
@@ -231,6 +289,38 @@ class ToastManager {
 - 卡片宽度取 `g_metrics.ToastWidth`(默认 360), 正文按卡片宽度自己断行(中文无空格也能折)。
 - 弹层窗口**不能**带 `ImGuiWindowFlags_NoBringToFrontOnFocus`, 否则会被压到主窗口底下看不见
   (见 `getting-started.md` 的坑表)。
+
+### MessageBar(贴边消息条)
+
+```cpp
+enum class MessageBarPosition {
+    TopLeft, TopCenter, TopRight,
+    CenterLeft, CenterRight,
+    BottomLeft, BottomCenter, BottomRight
+};
+
+IMGUI_API ImGuiID ShowMessageBar(const char* title, const char* body = nullptr,
+                                 ToastVariant variant = ToastVariant::Info,
+                                 MessageBarPosition position = MessageBarPosition::TopCenter,
+                                 float duration = 4.0f);
+IMGUI_API MessageBarManager& MessageBars();
+
+class MessageBarManager {
+    ImGuiID Show(...);                 // 同 ShowMessageBar
+    void    Dismiss(ImGuiID id);       // id == 0 表示关闭全部
+    void    Clear();                   // 不做淡出, 立即清空
+    int     Count() const;             // 队列里的条数(含正在淡出的)
+    void    SetMaxVisible(int n);      // 默认 3, 超限时最旧的先退出
+    ImGuiID Render(float top_inset = 0.0f);  // 返回本帧被点掉的条 id
+    ImVector<MessageBarEntry> Items;   // 白盒: 测试与自定义绘制可读
+};
+```
+
+与 Toast 共用 `ToastVariant` 和计时/淡入淡出模型, 但卡片贴着工作区边缘, 同一位置的条目自动堆叠,
+默认最多同时保留 3 条(超限时最旧的先退出)。**每帧在 `ImGui::Render()` 之前调一次
+`MessageBars().Render()`**; 自绘标题栏的宿主把 `TitleBarHeight()` 传给 `top_inset`,
+上/中位置的条目会避开标题栏, 底部位置不受影响。鼠标悬停会暂停倒计时,
+点关闭按钮或卡片返回该条目的 id。
 
 ### ContentDialog(模态对话框)
 
@@ -292,6 +382,8 @@ IMGUI_API bool Win32TitleBarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
 ```cpp
 class Settings {
     void Clear();  bool Has(const char* key) const;
+    const Entry* Find(const char* key) const;             // 白盒查询, 读不到返回 nullptr
+    Entry*       FindOrCreate(const char* key);           // 不存在时插入 type = Type_None 的空条目
     void SetBool(const char* key, bool v);      void SetInt(const char* key, long long v);
     void SetFloat(const char* key, double v);   void SetString(const char* key, const char* v);
     bool          GetBool(const char* key, bool def = false) const;

@@ -27,6 +27,7 @@ bool DemoParseArgs(int argc, char** argv)
         else if ((v = OptValue(a, "--size")) != nullptr)    { sscanf(v, "%dx%d", &g_opt.w, &g_opt.h); }
         else if ((v = OptValue(a, "--pos")) != nullptr)     { sscanf(v, "%d,%d", &g_opt.x, &g_opt.y); }
         else if ((v = OptValue(a, "--exit-after")) != nullptr) { g_opt.exit_after = (float)atof(v); }
+        else if ((v = OptValue(a, "--scroll")) != nullptr)  { g_opt.scroll = (float)atof(v); }
         else if ((v = OptValue(a, "--hover")) != nullptr)   { g_opt.hover = v; }
         else if ((v = OptValue(a, "--click")) != nullptr)   { g_opt.click = v; }
         else if (strcmp(a, "--no-ini") == 0)                { g_opt.no_ini = true; }

@@ -19,6 +19,7 @@ struct DemoOptions {
     const char* hover      = nullptr;
     const char* click      = nullptr;
     bool        probe_list = false;
+    float       scroll     = -1.0f;    // >=0 时强制内容列滚到该偏移, 用于截取折叠线以下的区域
 };
 extern DemoOptions g_opt;
 
@@ -52,6 +53,17 @@ struct DemoState {
     char  desc[256]         = "在 WinUI 3 风格控件库里输入多行文本。";
     char  rename[64]        = "readme.md";
     char  cfg_path[512]     = "";
+    // ---- 扩展页 ----
+    bool  ext_multi[4]      = { true, false, true, false };
+    int   ext_cal_y         = 2026;
+    int   ext_cal_m         = 10;
+    int   ext_cal_d         = 21;
+    int   ext_roller        = 1;
+    int   ext_suggest_sel   = -1;
+    int   ext_crumb         = 0;
+    float ext_lcd           = 1234.5f;
+    ImGuiKeyChord ext_hotkey = ImGuiMod_Ctrl | ImGuiKey_S;
+    char  ext_suggest[64]   = "fl";
     Fluent::DialogResult last_result = Fluent::DialogResult::None;
 };
 extern DemoState g_demo;
@@ -71,6 +83,7 @@ void DrawInputPage();
 void DrawViewsPage();
 void DrawSettingsPage();
 void DrawNotificationsPage();
+void DrawExtendedPage();
 
 // 多个页面复用的卡片
 void DrawAppearanceCard();

@@ -67,6 +67,10 @@ inline float EaseTo(float& v, float target, float rate, float dt)
 }
 void   EncodeUtf8(ImWchar c, char* out); // out 至少 4 字节
 
+// 按像素宽度断行(拉丁词 / 单个宽字符 / 空格)。返回行数(至少 0), 行起点写入
+// out_starts(可为 nullptr), 超出 max_out 的行只计数不记录。Toast 与 MessageBar 共用。
+int WrapTextLines(const char* text, float wrap_w, const char** out_starts, int max_out);
+
 void DrawBottomBorder(ImDrawList* dl, const ImRect& r, float rounding, ImU32 col, float weight = 1.0f);
 void DrawFocusRing(const ImRect& r, float rounding);
 void PreLabel(const char* label); // 标签置于控件上方(WinUI Header 模式)

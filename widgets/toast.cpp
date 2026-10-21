@@ -19,7 +19,8 @@ static int Utf8Len(unsigned char c)
 static bool IsWideLead(unsigned char c) { return c >= 0x80; }
 
 // 返回行数(至少 1), 并把每行起点写进 out_starts(超出 max_out 的行只计数不记录)
-static int WrapLines(const char* text, float wrap_w, const char** out_starts, int max_out)
+namespace Detail {
+int WrapTextLines(const char* text, float wrap_w, const char** out_starts, int max_out)
 {
     if (!text || text[0] == '\0')
         return 0;
@@ -78,6 +79,7 @@ static int WrapLines(const char* text, float wrap_w, const char** out_starts, in
     }
     return lines;
 }
+} // namespace Detail
 
 // -------------------------------------------------------------- 队列 ----
 
@@ -184,8 +186,8 @@ ImGuiID ToastManager::Render(const ImVec2& anchor)
         ImGui::PushFont(body_font, body_size);
         const float line_h = ImGui::GetTextLineHeight();
         const char* tl[8]; const char* bl[16];
-        int t_lines = WrapLines(e.title, text_w, tl, 8);
-        int b_lines = WrapLines(e.body,  text_w, bl, 16);
+        int t_lines = WrapTextLines(e.title, text_w, tl, 8);
+        int b_lines = WrapTextLines(e.body,  text_w, bl, 16);
         ImGui::PopFont();
         if (t_lines < 1) t_lines = 1;
 

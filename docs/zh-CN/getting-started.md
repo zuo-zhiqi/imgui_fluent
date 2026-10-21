@@ -95,14 +95,17 @@ while (running) {
     ImGui::End();
 
     Fluent::Toasts().Render();          // 弹层: 放在所有窗口之后, 保证压在最上层
+    Fluent::MessageBars().Render();     // 贴边消息条同理; 自绘标题栏时传 TitleBarHeight()
     ImGui::Render();
 }
 ```
 
-三个容易漏的点:
+几个容易漏的点:
 
 - **`ApplyTheme()` 必须在 `StyleColorsDark/Light()` 之后**, 否则会被原生样式盖掉。
 - **`Toasts().Render()` 每帧一次**, 它同时负责推进队列计时和淡入淡出; 不调用则通知永远不消失也不出现。
+- **`MessageBars().Render()` 也要每帧一次**, 计时与淡入淡出同样在 Render 里推进。用了自绘标题栏的宿主
+  要传 `Fluent::MessageBars().Render(Fluent::TitleBarHeight())`, 上方与居中位置的条目才会避开标题栏。
 - **`Dialog` 要画在主窗口作用域里**, 与当前停在哪个导航页无关(见 `api-overview.md` 的弹层一节)。
 
 ## 4. 度量与 DPI

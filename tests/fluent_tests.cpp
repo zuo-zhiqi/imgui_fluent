@@ -3,7 +3,7 @@
 //   cmake -S fluent -B build -DFLUENT_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build
 //
 // 覆盖: 主题令牌的实测取值 / Settings 的 JSON 语义与落盘 / 动画状态表的收敛与回收 /
-//       全部控件在无渲染后端下跑若干帧不出断言 / Toast 队列 / Dialog 开关 / 标题栏命中矩形。
+//       全部控件在无渲染后端下跑若干帧不出断言 / Toast 与 MessageBar 队列 / Dialog 开关 / 标题栏命中矩形。
 // 断言失败会打印 文件:行号 与表达式, 全部跑完后以非 0 退出码结束。
 
 #include "im_fluent_internal.h" // 白盒访问 Detail::AnimationStore(必须先于 imgui.h, 它要定义数学运算符宏)
@@ -577,6 +577,19 @@ void TestAllWidgetsSmoke()
     bool dlg_open = false;
     Fluent::DialogResult last_result = Fluent::DialogResult::None;
 
+    const char* const crumb_items[] = { "home", "docs", "fluent" };
+    const char* const multi_items[] = { "x", "y", "z" };
+    const char* const suggest_items[] = { "fluent", "imgui", "qt" };
+    const char* const roller_items[] = { "l", "m", "h" };
+    bool multi[3] = { true, false, false };
+    char suggest[32] = "fl";
+    int suggest_sel = -1;
+    int cal_y = 2026, cal_m = 10, cal_d = 21;
+    int roller_i = 1;
+    ImGuiKeyChord chord = ImGuiMod_Ctrl | ImGuiKey_K;
+    float lcd = 1234.5f;
+    Fluent::MessageBars().Clear();
+
     for (int frame = 0; frame < 6; ++frame)
     {
         // 让鼠标在控件上来回, 把 hover/press 两条通道都跑起来
@@ -725,6 +738,38 @@ void TestAllWidgetsSmoke()
         Fluent::ProgressRing(28.0f);
         Fluent::Tooltip("tip text");
 
+        Fluent::BreadcrumbBar("crumb", crumb_items, IM_COUNTOF(crumb_items));
+        Fluent::MultiSelectComboBox("multi", multi_items, IM_COUNTOF(multi_items), multi);
+        Fluent::SuggestBox("suggest", suggest, sizeof(suggest), suggest_items,
+                           IM_COUNTOF(suggest_items), &suggest_sel, "filter");
+        Fluent::KeyBinder("hotkey", &chord);
+        Fluent::CalendarPicker("date", &cal_y, &cal_m, &cal_d);
+        Fluent::Roller("roller", roller_items, IM_COUNTOF(roller_items), &roller_i);
+        Fluent::LCDNumber("lcd", lcd, 8, 1, 40.0f);
+        Fluent::LCDNumber("lcd_overflow", -123456789.0, 4, 2, 30.0f);
+
+        Fluent::Button("flow_a");
+        Fluent::FlowLayoutNext(80.0f);
+        Fluent::Button("flow_b");
+        Fluent::FlowLayoutNext(80.0f);
+        Fluent::Button("flow_c");
+
+        if (Fluent::BeginToolBar("toolbar", 40.0f))
+        {
+            Fluent::ToolButton("tb_new", Fluent::Icon::Add);
+            Fluent::ToolBarSeparator();
+            Fluent::ToolButton("tb_refresh", Fluent::Icon::Refresh, true, true);
+        }
+        Fluent::EndToolBar();
+
+        if (Fluent::BeginStatusBar("statusbar", 26.0f))
+        {
+            Fluent::StatusBarText("ready");
+            Fluent::StatusBarText("second");
+            Fluent::StatusBarTextRight("right");
+        }
+        Fluent::EndStatusBar();
+
         if (Fluent::Button("open_dlg"))
             Fluent::OpenDialog("dlg");
         if (Fluent::BeginDialog("dlg", "Delete?"))
@@ -743,8 +788,13 @@ void TestAllWidgetsSmoke()
         {
             Fluent::ShowToast("saved", "Ctrl+S", Fluent::ToastVariant::Success, 5.0f);
             Fluent::ShowToast("boom", nullptr, Fluent::ToastVariant::Error, -1.0f); // 常驻
+            Fluent::ShowMessageBar("bar", "top center", Fluent::ToastVariant::Info,
+                                   Fluent::MessageBarPosition::TopCenter, 5.0f);
+            Fluent::ShowMessageBar("bar2", "bottom right", Fluent::ToastVariant::Success,
+                                   Fluent::MessageBarPosition::BottomRight, -1.0f);
         }
         Fluent::Toasts().Render(ImVec2(-16.0f, -16.0f));
+        Fluent::MessageBars().Render();
 
         ImGui::Render();
     }
@@ -774,6 +824,10 @@ void TestAllWidgetsSmoke()
 
     // 反复开关对话框不留残渣
     CHECK(!Fluent::IsDialogOpen("never_opened"));
+
+    // 八方向的贴边消息条也跑过了一遍, 队列里还留着常驻那条
+    CHECK(Fluent::MessageBars().Count() == 2);
+    Fluent::MessageBars().Clear();
 }
 
 void TestToastQueue()
@@ -923,6 +977,111 @@ void TestDialogFlow()
     ImGui::Render();
     CHECK(!visible);
     CHECK(!Fluent::IsDialogOpen("ask"));
+}
+
+void TestMessageBarQueue()
+{
+    HeadlessCtx ctx(true);
+    Fluent::MessageBarManager& mb = Fluent::MessageBars();
+    mb.Clear();
+    mb.SetMaxVisible(3);
+    CHECK(mb.Count() == 0);
+
+    const ImGuiID a = mb.Show("a", "body", Fluent::ToastVariant::Info,
+                              Fluent::MessageBarPosition::TopCenter, 5.0f);
+    const ImGuiID b = mb.Show("b", nullptr, Fluent::ToastVariant::Warning,
+                              Fluent::MessageBarPosition::BottomRight, 5.0f);
+    CHECK(a != 0 && b != 0 && a != b);
+    CHECK(mb.Count() == 2);
+
+    // 和 Toast 一样按秒到期: a/b 在 5 秒后关闭, 第 3 秒加入的 c 到第 6 秒还活着
+    for (int n = 0; n < 6 * 60; ++n)
+    {
+        ImGui::NewFrame();
+        if (n == 3 * 60)
+            mb.Show("c", nullptr, Fluent::ToastVariant::Error,
+                    Fluent::MessageBarPosition::CenterLeft, 5.0f);
+        mb.Render();
+        ImGui::Render();
+    }
+    CHECK(mb.Count() == 1);
+    CHECK(mb.Items[0].variant == Fluent::ToastVariant::Error);
+
+    // 八个位置都能排布(内部按位置分槽堆叠, 越界会写坏相邻槽位)
+    mb.Clear();
+    mb.SetMaxVisible(8);
+    for (int i = 0; i < 8; ++i)
+        mb.Show("pos", nullptr, Fluent::ToastVariant::Info, (Fluent::MessageBarPosition)i, -1.0f);
+    for (int n = 0; n < 10; ++n)
+    {
+        ImGui::NewFrame();
+        mb.Render();
+        ImGui::Render();
+    }
+    CHECK(mb.Count() == 8);
+
+    // SetMaxVisible 限流 + Dismiss(0)
+    mb.SetMaxVisible(2);
+    mb.Show("extra", nullptr, Fluent::ToastVariant::Info,
+            Fluent::MessageBarPosition::TopLeft, -1.0f);
+    for (int n = 0; n < 60; ++n)
+    {
+        ImGui::NewFrame();
+        mb.Render();
+        ImGui::Render();
+    }
+    CHECK(mb.Count() == 2);
+    mb.Dismiss(0);
+    for (int n = 0; n < 60; ++n)
+    {
+        ImGui::NewFrame();
+        mb.Render();
+        ImGui::Render();
+    }
+    CHECK(mb.Count() == 0);
+    mb.SetMaxVisible(3);
+}
+
+// 与 Toast 相同的层级要求: 消息条必须排在宿主窗口之后的 draw data 里。
+void TestMessageBarLayering()
+{
+    HeadlessCtx ctx(true);
+    Fluent::MessageBarManager& mb = Fluent::MessageBars();
+    mb.Clear();
+    mb.Show("top", "check order", Fluent::ToastVariant::Info,
+            Fluent::MessageBarPosition::TopCenter, -1.0f);
+
+    int bar_idx = -1, host_idx = -1;
+    for (int n = 0; n < 30; ++n)
+    {
+        ImGui::NewFrame();
+        const ImGuiViewport* vp = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(vp->WorkPos, ImGuiCond_Always);
+        ImGui::SetNextWindowSize(vp->WorkSize, ImGuiCond_Always);
+        ImGui::Begin("msgbar_host", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove |
+                                                ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoBringToFrontOnFocus);
+        ImGui::End();
+        mb.Render();
+        ImGui::Render();
+
+        ImDrawData* dd = ImGui::GetDrawData();
+        bar_idx = host_idx = -1;
+        for (int i = 0; i < dd->CmdListsCount; ++i)
+        {
+            const char* nm = dd->CmdLists[i]->_OwnerName;
+            if (!nm)
+                continue;
+            if (strstr(nm, "fluent_msgbar_"))
+                bar_idx = i;
+            else if (strstr(nm, "msgbar_host"))
+                host_idx = i;
+        }
+    }
+    printf("  draw data: host #%d, message bar #%d\n", host_idx, bar_idx);
+    CHECK(host_idx >= 0);
+    CHECK(bar_idx >= 0);
+    CHECK(bar_idx > host_idx);
+    mb.Clear();
 }
 
 } // namespace
@@ -1210,6 +1369,8 @@ int main(int, char**)
     Run("smooth wheel scrolling",  TestSmoothScrollAnimatesWheel);
     Run("toast queue",             TestToastQueue);
     Run("toast layering",          TestToastLayering);
+    Run("message bar queue",       TestMessageBarQueue);
+    Run("message bar layering",    TestMessageBarLayering);
     Run("dialog flow",             TestDialogFlow);
 
     printf("%d checks, %d failed\n", g_checks, g_fails);

@@ -21,6 +21,7 @@ struct ProbeKey { const char* key; const char* label; };
 const ProbeKey kProbeKeys[] = {
     { "nav-components",    "导航: 组件" },
     { "nav-views",         "导航: 视图" },
+    { "nav-extended",      "导航: 扩展" },
     { "nav-notifications", "导航: 通知与设置" },
     { "nav-settings",      "导航: 设置" },
     { "switch-dark",       "外观: 深色模式开关" },
@@ -32,6 +33,9 @@ const ProbeKey kProbeKeys[] = {
     { "toast-error",       "通知: 错误按钮" },
     { "dialog-open",       "对话框: 是 / 否 / 取消" },
     { "settings-save",     "设置: 保存外观页的当前值" },
+    { "msgbar-show",       "扩展: 顶部成功消息条" },
+    { "calendar-open",     "扩展: 日期选择框" },
+    { "tool-refresh",      "扩展: 工具栏刷新按钮" },
 };
 
 Probe g_probe;

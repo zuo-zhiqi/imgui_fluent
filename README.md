@@ -10,17 +10,19 @@
 
 ## 特性
 
-- **27 组控件, 一个控件一个文件**: Button/IconButton、ToggleSwitch、Checkbox、RadioButton、
-  InputText、NumberBox、Combo、Slider、Drag、ColorEdit、ListBox、Tree、Table、Tabs、Menu、
-  Card、NavPane、Badge、Progress、Plot、Separator、Tooltip、Toast、ContentDialog、TitleBar…
+- **38 组控件, 一个控件一个文件**: Button/IconButton、ToggleSwitch、Checkbox、RadioButton、
+  InputText、NumberBox、Combo、MultiSelectComboBox、SuggestBox、KeyBinder、CalendarPicker、
+  Roller、Slider、Drag、ColorEdit、ListBox、Tree、Table、Tabs、Menu、Breadcrumb、
+  Card、ToolBar、StatusBar、FlowLayout、NavPane、Badge、Progress、Plot、LCDNumber、
+  Separator、Tooltip、Toast、MessageBar、ContentDialog、TitleBar…
 - **主题令牌照 WinUI 3 取值**: 深浅两套 `Palette`(27 个颜色令牌)+ 14 项度量, 圆角与间距跟着
   字号等比缩放(`FontSizeBase` 是唯一缩放旋钮)。
 - **动画状态有界**: 悬停/按压/选中使用库内定长表(512 通道上限、空闲 2 秒回收、LRU 挤出),
   不往 `ImGuiStorage` 里无限堆状态。
 - **滚轮平滑滚动**: `Fluent::SmoothScrollY()` 把原生的一格瞬移改成约 150ms 的指数逼近,
   拖动滚动条、键盘翻页和程序化滚动仍按原生方式生效。
-- **弹层**: Toast 队列(自动断行、悬停暂停、限流)与 ContentDialog(模态遮罩、默认按钮吃回车),
-  都画在主窗口之上。
+- **弹层**: Toast 队列(自动断行、悬停暂停、限流)、八方向贴边的 MessageBar 与
+  ContentDialog(模态遮罩、默认按钮吃回车), 都画在主窗口之上。
 - **自绘标题栏**: 纯 ImGui 绘制 + Win32 非客户区接线, 保留系统缩放边框、贴边吸附和 Win11 圆角。
 - **JSON 设置持久化**: 扁平标量 JSON, 解析全有或全无, 保存自动建目录。
 - **只依赖 Dear ImGui**, 没有第二份第三方库。
@@ -36,7 +38,7 @@ Fluent::LoadFonts(16.0f, true);            // Segoe UI + 微软雅黑 + 图标�
 if (Fluent::Button("保存", Fluent::ButtonVariant::Accent))
     Fluent::ShowToast("已保存", "配置写入完成。", Fluent::ToastVariant::Success);
 
-Fluent::Toasts().Render();                 // 每帧末尾调一次, 弹层画在最上层
+Fluent::Toasts().Render();                 // 每帧末尾调一次(MessageBars().Render() 同理)
 ```
 
 ## 接入
@@ -58,7 +60,7 @@ FetchContent 拉取 `v1.93.0-docking` → 报错。只需要 `#include "im_fluen
 # 在仓库根目录执行
 cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_TESTS=ON -DFLUENT_BUILD_DEMO=ON
 cmake --build build -j 8
-ctest --test-dir build --output-on-failure      # 409 项断言, 无需窗口/GPU
+ctest --test-dir build --output-on-failure      # 447 项断言, 无需窗口/GPU
 build/im_fluent_demo/im_fluent_demo.exe         # Win32 + DX11 演示程序
 
 # 视觉回归(真截图、真像素, 不抢焦点不动光标)
@@ -79,7 +81,7 @@ powershell -File tools/interaction_smoke.ps1 -OutDir .\visual_smoke
 | `im_fluent_internal.h` | 库内部辅助(不面向使用者) |
 | `fluent_icons.h` | Segoe 图标字形码点常量 |
 | `settings.h` / `settings.cpp` | JSON 设置持久化 |
-| `widgets/<控件>.h/.cpp` | 一个控件一个文件, 共 27 组 |
+| `widgets/<控件>.h/.cpp` | 一个控件一个文件, 共 38 组(另有 `smooth_scroll`) |
 | `platform/win32_title_bar.h/.cpp` | 自绘标题栏的 Win32 接线(会拉进 `windows.h`) |
 | `examples/im_fluent_demo/` | Win32 + DirectX 11 演示程序(可被脚本驱动) |
 | `tests/fluent_tests.cpp` | 无渲染后端的 headless 单元测试, 挂进 `ctest` |

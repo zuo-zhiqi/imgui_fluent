@@ -30,6 +30,7 @@ $Catalog = [ordered]@{
     settings       = @("--page=4", "--theme=dark")
     settings_light = @("--page=4", "--theme=light")
     notifications  = @("--page=5", "--theme=dark")
+    extended       = @("--page=6", "--theme=dark")
 }
 
 $exe = Resolve-DemoExe $ExePath

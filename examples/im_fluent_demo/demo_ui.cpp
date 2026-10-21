@@ -53,6 +53,8 @@ void DrawFluentDemo()
     if (Fluent::NavItem("输入", 0xE765, g_demo.nav_page == 2)) g_demo.nav_page = 2;
     if (Fluent::NavItem("视图", 0xE890, g_demo.nav_page == 3)) g_demo.nav_page = 3;
     DemoMark("nav-views");
+    if (Fluent::NavItem("扩展", Fluent::Icon::More, g_demo.nav_page == 6)) g_demo.nav_page = 6;
+    DemoMark("nav-extended");
     if (Fluent::NavItem("通知与设置", Fluent::Icon::Info, g_demo.nav_page == 5)) g_demo.nav_page = 5;
     DemoMark("nav-notifications");
     Fluent::NavPaneFooter(1);
@@ -67,6 +69,8 @@ void DrawFluentDemo()
     ImGui::BeginChild("fluent_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding,
                       ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoScrollWithMouse);
     Fluent::SmoothScrollY(); // 滚轮不再整格瞬移, 内容列平滑跟上
+    if (g_opt.scroll >= 0.0f)
+        ImGui::SetScrollY(g_opt.scroll); // 视觉回归用: 截取页面下半部分
     if (Fluent::BeginMenuBar())
     {
         if (Fluent::BeginMenu("文件"))
@@ -100,6 +104,7 @@ void DrawFluentDemo()
     case 3: DrawViewsPage(); break;
     case 4: DrawSettingsPage(); break;
     case 5: DrawNotificationsPage(); break;
+    case 6: DrawExtendedPage(); break;
     default: break;
     }
 
@@ -138,6 +143,7 @@ void DrawFluentDemo()
 
     ImGui::End();
 
-    // ---- Toast 画在所有窗口之后, 保证浮在最上层 ----
+    // ---- Toast / MessageBar 画在所有窗口之后, 保证浮在最上层 ----
     Fluent::Toasts().Render(ImVec2(-16.0f, -16.0f));
+    Fluent::MessageBars().Render(Fluent::TitleBarHeight());
 }

@@ -24,6 +24,7 @@ add_executable(im_fluent_demo
     "${CMAKE_CURRENT_LIST_DIR}/page_views.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/page_settings.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/page_notifications.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/page_extended.cpp"
     "${_fluent_backends}/imgui_impl_win32.cpp"
     "${_fluent_backends}/imgui_impl_dx11.cpp")
 

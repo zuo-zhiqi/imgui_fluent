@@ -6,6 +6,24 @@
 目标 Dear ImGui 版本是 1.93.0 WIP(docking 分支, `IMGUI_VERSION_NUM = 19297`)，
 默认由 CMake `FetchContent` 拉取上游 tag `v1.93.0-docking`。
 
+## [0.2.0] - 2026-10-21
+
+### 新增
+
+- **对齐 ELAWidgetTools 的 11 组控件**(一个控件一个文件):
+  - 导航与布局: `BreadcrumbBar`(超宽时中间项折叠进省略号菜单)、`FlowLayoutNext`(流式换行)、
+    `BeginToolBar/ToolButton/ToolBarSeparator`、`BeginStatusBar/StatusBarText/StatusBarTextRight`。
+  - 选择与输入: `MultiSelectComboBox`(复选列表、不关弹层)、`SuggestBox`(子串匹配建议、
+    上/下/回车采纳)、`KeyBinder`(单快捷键绑定, Esc 取消)、`CalendarPicker`(周一开头的月历弹层)、
+    `Roller`(滚轮/拖动/点击/方向键切换, 指数缓动)。
+  - 显示与弹层: `LCDNumber`(七段数码管, 溢出显示横线)、`MessageBar`(八方向贴边消息条队列,
+    支持堆叠、悬停暂停、`top_inset` 避开自绘标题栏)。
+- **演示程序新增"扩展"页**(`--page=6`), 集中展示上述控件; 新增 KEY `nav-extended`、
+  `msgbar-show`、`calendar-open`、`tool-refresh`(共 17 个)。
+- **命令行 `--scroll=N`**: 启动后把内容列滚到指定偏移, 便于截取折叠线以下的区域。
+- **headless 测试**扩到 447 项, 新增 MessageBar 的自动消失、八方向、限流、`Dismiss(0)` 与
+  draw data 层级测试。
+
 ## [0.1.2] - 2026-10-21
 
 ### 新增

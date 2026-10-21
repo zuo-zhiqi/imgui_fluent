@@ -34,6 +34,8 @@ $Scenarios = @(
     @{ Name = 'click_toast';    Base = @('--page=5');                         After = @('--page=5', '--click=toast-normal')            ; Min = 1.00 }
     @{ Name = 'click_dialog';   Base = @('--page=5');                         After = @('--page=5', '--click=dialog-open')             ; Min = 40.0 }
     @{ Name = 'click_theme';    Base = @('--page=0', '--theme=dark');         After = @('--page=0', '--theme=dark', '--click=switch-dark'); Min = 50.0 }
+    # 消息条按钮在 760px 高度下位于折叠线以下, 先滚到能看见的位置再点
+    @{ Name = 'click_msgbar';   Base = @('--page=6', '--scroll=760');         After = @('--page=6', '--scroll=760', '--click=msgbar-show'); Min = 0.60 }
 )
 
 $exe = Resolve-DemoExe $ExePath

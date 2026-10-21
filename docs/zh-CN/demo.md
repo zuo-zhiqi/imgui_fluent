@@ -36,7 +36,7 @@ build_msvc.bat          # 需要 "x64 Native Tools Command Prompt for VS"
 | `demo_probe.cpp` | KEY 登记表、`DemoMark`、鼠标事件注入 |
 | `demo_ui.cpp` | 标题栏、导航栏、内容列、菜单栏、页面分发、对话框、Toast |
 | `demo_cards.cpp` | 多页复用的外观卡片与选择卡片 |
-| `page_home.cpp` / `page_components.cpp` / `page_input.cpp` / `page_views.cpp` / `page_settings.cpp` / `page_notifications.cpp` | 每个导航页一个文件 |
+| `page_home.cpp` / `page_components.cpp` / `page_input.cpp` / `page_views.cpp` / `page_settings.cpp` / `page_notifications.cpp` / `page_extended.cpp` | 每个导航页一个文件 |
 
 控件的状态都放在 `DemoState g_demo` 里(定义在 `demo_ui.cpp`), 所以页面之间切换不会丢值;
 要加一个页面就往 `demo.h` 加一个入口声明、新建 `page_xxx.cpp`, 再在 `demo_ui.cpp` 的 `switch` 里接上。
@@ -51,8 +51,11 @@ build_msvc.bat          # 需要 "x64 Native Tools Command Prompt for VS"
 | 3 | 视图 | 列表、树、选项卡、表格、图表 |
 | 4 | 设置 | 外观卡片 + 选择控件卡片(与 0/1 复用同一批控件) |
 | 5 | 通知与设置 | Toast 队列、ContentDialog、JSON 存盘 |
+| 6 | 扩展 | 面包屑、工具栏、多选下拉、建议框、快捷键绑定、日期选择、Roller、LCD、流式布局、MessageBar、状态栏 |
 
 `--page=N` 会把导航页钉死(脚本模式下点导航也不会跳页), 保证"同一命令同一画面"。
+
+![扩展页(深色, --page=6 --theme=dark)](../assets/demo-extended.png)
 
 ## 3. 命令行
 
@@ -67,6 +70,7 @@ build_msvc.bat          # 需要 "x64 Native Tools Command Prompt for VS"
 | `--frozen` | 冻住演示程序自己推进的动画(自动进度条、图表相位), 让截图可复现 |
 | `--hover=KEY` | 把鼠标注入到某个控件上(只进 ImGui 事件队列, **不动真实光标**) |
 | `--click=KEY` | 在那个控件上合成一次按下/抬起 |
+| `--scroll=N` | 启动后把内容列滚到偏移 `N`(逻辑像素), 用于截取页面下半部分 |
 | `--probe-list` | 打印所有可用 KEY 后退出 |
 
 参数全是 `--名字=值`, `KEY` 是纯 ASCII 的稳定标识符, 与界面上的中文标签无关, 所以命令行不需要
@@ -76,12 +80,13 @@ build_msvc.bat          # 需要 "x64 Native Tools Command Prompt for VS"
 
 ## 4. 控件标识符(KEY)
 
-`--probe-list` 打印当前可用的 13 个 KEY:
+`--probe-list` 打印当前可用的 17 个 KEY:
 
 | KEY | 界面上的控件 | 在哪个页面能看到 |
 | --- | --- | --- |
 | `nav-components` | 导航: 组件 | 所有页(左侧导航栏) |
 | `nav-views` | 导航: 视图 | 所有页 |
+| `nav-extended` | 导航: 扩展 | 所有页 |
 | `nav-notifications` | 导航: 通知与设置 | 所有页 |
 | `nav-settings` | 导航: 设置 | 所有页 |
 | `switch-dark` | 外观: 深色模式开关 | 0、4 |
@@ -93,6 +98,9 @@ build_msvc.bat          # 需要 "x64 Native Tools Command Prompt for VS"
 | `toast-error` | 通知: 错误按钮 | 5 |
 | `dialog-open` | 对话框: 是 / 否 / 取消 | 5 |
 | `settings-save` | 设置: 保存外观页的当前值 | 5 |
+| `msgbar-show` | 扩展: 顶部成功消息条 | 6 |
+| `calendar-open` | 扩展: 日期选择框 | 6 |
+| `tool-refresh` | 扩展: 工具栏刷新按钮 | 6 |
 
 用法示例:
 
@@ -129,7 +137,7 @@ PowerShell 5.1 即可运行, 不需要 PS7。
 powershell -File tools/capture_visuals.ps1 -OutDir .\baseline
 ```
 
-按固定用例表(主页深/浅、组件、输入、视图、设置深/浅、通知)各出一张 `<名字>.png`, 尺寸 1100x760。
+按固定用例表(主页深/浅、组件、输入、视图、设置深/浅、通知、扩展)各出一张 `<名字>.png`, 尺寸 1100x760。
 只要其中几张就加 `-Cases home_dark,home_light`(逗号分隔)。
 全部带 `--no-ini --frozen --pos=40,40 --size=…`, 所以同一份代码跑两次逐像素相同。
 
@@ -154,7 +162,7 @@ powershell -File tools/interaction_smoke.ps1 -OutDir .\smoke
 ```
 
 每个用例抓两张图(**同一页面的无交互版** 与 **带 `--hover`/`--click` 版**), 然后要求差异像素占比在阈值
-以上。差异太小 = 交互没生效(控件改名了、命中矩形错位、事件没注入进去)。当前 8 个用例:
+以上。差异太小 = 交互没生效(控件改名了、命中矩形错位、事件没注入进去)。当前 9 个用例:
 
 | 用例 | 断言 | 实测(容差 2) |
 | --- | --- | --- |
@@ -165,6 +173,7 @@ powershell -File tools/interaction_smoke.ps1 -OutDir .\smoke
 | `click_toast` | 气泡出现在右下角 | `2.32%` |
 | `click_dialog` | 模态对话框盖住整屏 | `94.6%` |
 | `click_theme` | 主题开关换了全局配色 | `99.98%` |
+| `click_msgbar` | 贴边消息条出现在顶部中央 | `1.36%` |
 | `missing_probe` | 不存在的 KEY 必须以退出码 3 报错 | `rc=3` |
 
 `stable_repeat` 和 `missing_probe` 是**元用例**: 前者证明截图链路可复现(否则上面所有基线都不可信),
@@ -186,7 +195,7 @@ powershell -File tools/interaction_smoke.ps1 -OutDir .\smoke
 ## 6. 单元测试
 
 跟演示程序无关的另一套东西: `tests/fluent_tests.cpp` 只建 ImGui 上下文, 不接渲染后端,
-靠 `NewFrame()/Render()` 驱动全部控件, 409 项断言, 无需窗口与 GPU。
+靠 `NewFrame()/Render()` 驱动全部控件, 447 项断言, 无需窗口与 GPU。
 
 ```powershell
 cmake -S . -B build -G "MinGW Makefiles" -DFLUENT_BUILD_TESTS=ON
@@ -199,8 +208,8 @@ ctest --test-dir build --output-on-failure
 漏了 `-C` 时 ctest 报 `Test not available without configuration`, 并把用例记成 `***Not Run`。
 
 覆盖: 主题令牌的实测取值 / `Settings` 的 JSON 语义与落盘 / 动画状态表的收敛与回收 / 全部控件无渲染
-后端跑若干帧不出断言 / Toast 队列计时与限流 / **Toast 在 draw data 里必须排在宿主窗口之后** /
-Dialog 开关时机。
+后端跑若干帧不出断言 / Toast 与 MessageBar 的队列计时、限流与八方向定位 /
+**Toast / MessageBar 在 draw data 里必须排在宿主窗口之后** / Dialog 开关时机。
 
 headless 的一个必要接线: 没有渲染后端时 ImGui 不会替你建字体图集, `NewFrame()` 会 assert,
 所以建上下文后要 `io.Fonts->Build()`。
