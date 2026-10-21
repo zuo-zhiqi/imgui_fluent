@@ -4,6 +4,11 @@
 #ifdef _WIN32
 
 #include <windowsx.h> // GET_X_LPARAM / GET_Y_LPARAM
+#include <dwmapi.h>
+
+#ifndef DWMWA_WINDOW_CORNER_PREFERENCE
+#define DWMWA_WINDOW_CORNER_PREFERENCE 33 // Win11 SDK 才定义, 旧 SDK 用数值顶上
+#endif
 
 namespace Fluent {
 namespace {
@@ -39,6 +44,12 @@ bool Win32TitleBarInstall(HWND hwnd)
     ::SetWindowLongPtrW(hwnd, GWL_STYLE, st | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
     ::SetWindowPos(hwnd, NULL, 0, 0, 0, 0,
                    SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+    // 客户区铺满整个窗口后, DWM 不再按系统边框自动切圆角, 角落里就只剩方形填充。
+    // 显式请求 Win11 的圆角; Win10 不认识这个属性, 调用失败但无害。
+    const int corner = 2; // DWMWCP_ROUND
+    ::DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
+
     TitleBarSetMaximized(::IsZoomed(hwnd) != 0);
     return true;
 }

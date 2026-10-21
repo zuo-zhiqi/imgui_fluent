@@ -927,6 +927,161 @@ void TestDialogFlow()
 
 } // namespace
 
+// ============================================================== 编辑对齐 ====
+// Drag 未编辑时数值居中, 双击进入编辑后文字顶点仍应落在控件水平中心;
+// ColorEdit 内部的 R/G/B/A 分量同理。
+
+struct GlyphBounds
+{
+    bool  any    = false;
+    float min_x  = 0.0f, max_x  = 0.0f;
+    float min_y  = 0.0f, max_y  = 0.0f;
+};
+
+static GlyphBounds GlyphsInside(const ImRect& rect)
+{
+    GlyphBounds b;
+    const ImDrawData* dd = ImGui::GetDrawData();
+    if (dd == nullptr)
+        return b;
+    // 只取正文颜色的顶点: 背景是白像素 UV, 圆角/边框的抗锯齿边用图集里的线条 UV 且颜色不同
+    const ImU32 text_col = ImGui::GetColorU32(ImGuiCol_Text);
+    for (int li = 0; li < dd->CmdListsCount; ++li)
+    {
+        const ImDrawList* dl = dd->CmdLists[li];
+        for (int vi = 0; vi < dl->VtxBuffer.Size; ++vi)
+        {
+            const ImDrawVert& v = dl->VtxBuffer[vi];
+            if (v.col != text_col)
+                continue;
+            if (v.pos.x < rect.Min.x - 1.0f || v.pos.x > rect.Max.x + 1.0f ||
+                v.pos.y < rect.Min.y - 1.0f || v.pos.y > rect.Max.y + 1.0f)
+                continue;
+            if (!b.any)
+            {
+                b.any = true;
+                b.min_x = b.max_x = v.pos.x;
+                b.min_y = b.max_y = v.pos.y;
+            }
+            b.min_x = ImMin(b.min_x, v.pos.x);
+            b.max_x = ImMax(b.max_x, v.pos.x);
+            b.min_y = ImMin(b.min_y, v.pos.y);
+            b.max_y = ImMax(b.max_y, v.pos.y);
+        }
+    }
+    return b;
+}
+
+void TestDragEditKeepsCenter()
+{
+    HeadlessCtx ctx(true);
+    float value = 12.5f;
+    ImRect field;
+    GlyphBounds idle, editing;
+    bool editing_seen = false;
+
+    for (int frame = 0; frame < 14; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 0)
+            io.AddMousePosEvent(900.0f, 600.0f);
+        else
+            io.AddMousePosEvent((field.Min.x + field.Max.x) * 0.5f, (field.Min.y + field.Max.y) * 0.5f);
+        // 第一次按下/抬起只是单击; 第二次按下构成双击, 把 Drag 变成文本编辑
+        if (frame == 3) io.AddMouseButtonEvent(0, true);
+        if (frame == 4) io.AddMouseButtonEvent(0, false);
+        if (frame == 6) io.AddMouseButtonEvent(0, true);
+        if (frame == 8) io.AddMouseButtonEvent(0, false);
+
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(40.0f, 40.0f));
+        ImGui::SetNextWindowSize(ImVec2(520.0f, 240.0f));
+        ImGui::Begin("align_drag", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                           ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar);
+        ImGui::PushItemWidth(300.0f);
+        Fluent::DragFloat("偏移", &value, 1.0f, 0.0f, 100.0f, "%.1f");
+        ImGui::PopItemWidth();
+        if (frame == 0)
+            field = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ImGui::End();
+        ImGui::Render();
+
+        if (frame == 2)
+            idle = GlyphsInside(field);
+        if (frame >= 9)
+        {
+            editing = GlyphsInside(field);
+            editing_seen |= io.WantTextInput;
+        }
+    }
+
+    CHECK(idle.any);
+    CHECK(editing.any);
+    CHECK(editing_seen);
+    const float field_center = (field.Min.x + field.Max.x) * 0.5f;
+    CHECK_NEAR((idle.min_x + idle.max_x) * 0.5f, field_center, 2.0f);
+    CHECK_NEAR((editing.min_x + editing.max_x) * 0.5f, field_center, 2.0f);
+}
+
+void TestColorEditComponentKeepsCenter()
+{
+    HeadlessCtx ctx(true);
+    float col[3] = { 0.8f, 0.9f, 0.6f }; // 三个分量都是三位数, 静止与编辑文本等宽
+    ImRect field, comp;
+    GlyphBounds idle, editing;
+    bool editing_seen = false;
+
+    for (int frame = 0; frame < 14; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 0)
+            io.AddMousePosEvent(900.0f, 600.0f);
+        else if (comp.GetWidth() > 0.0f)
+            io.AddMousePosEvent(comp.GetCenter().x, comp.GetCenter().y);
+        if (frame == 3) io.AddMouseButtonEvent(0, true);
+        if (frame == 4) io.AddMouseButtonEvent(0, false);
+        if (frame == 6) io.AddMouseButtonEvent(0, true);
+        if (frame == 8) io.AddMouseButtonEvent(0, false);
+
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(40.0f, 40.0f));
+        ImGui::SetNextWindowSize(ImVec2(560.0f, 260.0f));
+        ImGui::Begin("align_color", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar);
+        ImGui::PushItemWidth(320.0f);
+        Fluent::ColorEdit3("强调色", col);
+        ImGui::PopItemWidth();
+        if (frame == 0)
+        {
+            // ColorEdit 的 item 矩形 = 三个分量 + 右侧色块; 按原生布局取第二个分量
+            field = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
+            const float w_items = field.GetWidth() - (field.GetHeight() + spacing) - spacing * 2.0f;
+            const float x0 = field.Min.x + IM_TRUNC(w_items / 3.0f) + spacing;
+            const float x1 = field.Min.x + IM_TRUNC(w_items * 2.0f / 3.0f) + spacing;
+            comp = ImRect(ImVec2(x0, field.Min.y), ImVec2(x1, field.Max.y));
+        }
+        ImGui::End();
+        ImGui::Render();
+
+        if (frame == 2)
+            idle = GlyphsInside(comp);
+        if (frame >= 9)
+        {
+            editing = GlyphsInside(comp);
+            editing_seen |= io.WantTextInput;
+        }
+    }
+
+    CHECK(comp.GetWidth() > 20.0f);
+    CHECK(idle.any);
+    CHECK(editing.any);
+    CHECK(editing_seen);
+    const float comp_center = comp.GetCenter().x;
+    CHECK_NEAR((idle.min_x + idle.max_x) * 0.5f, comp_center, 2.5f);
+    CHECK_NEAR((editing.min_x + editing.max_x) * 0.5f, comp_center, 2.5f);
+}
+
 // ==================================================================== 入口 ====
 
 int main(int, char**)
@@ -943,6 +1098,8 @@ int main(int, char**)
     Run("animation store",         TestAnimationStore);
     Run("animation public api",    TestAnimationPublicApi);
     Run("all widgets smoke",       TestAllWidgetsSmoke);
+    Run("drag edit alignment",     TestDragEditKeepsCenter);
+    Run("color edit alignment",    TestColorEditComponentKeepsCenter);
     Run("toast queue",             TestToastQueue);
     Run("toast layering",          TestToastLayering);
     Run("dialog flow",             TestDialogFlow);

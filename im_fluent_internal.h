@@ -71,6 +71,53 @@ void DrawBottomBorder(ImDrawList* dl, const ImRect& r, float rounding, ImU32 col
 void DrawFocusRing(const ImRect& r, float rounding);
 void PreLabel(const char* label); // 标签置于控件上方(WinUI Header 模式)
 
+// ---- 可编辑字段的编辑态对齐 ----
+// Drag* 静止时把数值居中绘制, 而原生临时输入框一律从左侧排版。编辑期间把
+// FramePadding.x 换成让文本落在原对齐位置的量, 进入编辑时版面就不会跳。
+enum class FieldAlign { Left, Center, Right };
+
+// 与 ImGui 临时输入框相同的取值格式化: 去掉 fmt 里的装饰文字后格式化, 再去掉
+// 首尾空白。编辑第一帧还没有 InputTextState 时用它估算输入文本的宽度。
+inline void FormatNumericText(char* buf, size_t buf_size, ImGuiDataType type, const void* value, const char* fmt)
+{
+    const ImGuiDataTypeInfo* info = ImGui::DataTypeGetInfo(type);
+    char fmt_buf[32];
+    const char* effective = ImParseFormatTrimDecorations(fmt ? fmt : info->PrintFmt, fmt_buf, IM_COUNTOF(fmt_buf));
+    if (effective[0] == '\0')
+        effective = info->PrintFmt;
+    ImGui::DataTypeFormatString(buf, (int)buf_size, type, value, effective);
+    ImStrTrimBlanks(buf);
+}
+
+inline bool EditableFieldActivating(ImGuiID id, const ImRect& frame_bb)
+{
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    if (g.ActiveId == id || g.NavActivateId == id || ImGui::TempInputIsActive(id))
+        return true;
+    if (!ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows))
+        return false;
+    if (!ImGui::IsMouseHoveringRect(frame_bb.Min, frame_bb.Max))
+        return false;
+    const ImGuiIO& io = g.IO;
+    return io.MouseClicked[0] || io.MouseClickedCount[0] >= 2;
+}
+
+inline float EditableFieldPadX(ImGuiID id, float frame_width, const char* fallback_text, float base_pad_x, FieldAlign align)
+{
+    if (align == FieldAlign::Left)
+        return base_pad_x;
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const char* text = fallback_text;
+    if (g.ActiveId == id || ImGui::TempInputIsActive(id))
+        if (const ImGuiInputTextState* state = ImGui::GetInputTextState(id))
+            if (state->TextA.Data != NULL)
+                text = state->TextA.Data; // 编辑中按实际输入内容重新对准
+    const float text_w = (text && text[0]) ? ImGui::CalcTextSize(text).x : 0.0f;
+    const float free_w = ImMax(0.0f, frame_width - text_w);
+    const float pad = (align == FieldAlign::Right) ? free_w - base_pad_x : free_w * 0.5f;
+    return ImMax(base_pad_x, pad);
+}
+
 // 组装 "##prefix_label" 隐藏 id: 标签已由 PreLabel 画在上方, 隐藏原生标签避免右侧重复
 inline void HiddenId(char* buf, size_t buf_size, const char* prefix, const char* label)
 {

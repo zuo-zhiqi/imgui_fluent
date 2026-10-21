@@ -6,6 +6,18 @@
 目标 Dear ImGui 版本是 1.93.0 WIP(docking 分支, `IMGUI_VERSION_NUM = 19297`)，
 默认由 CMake `FetchContent` 拉取上游 tag `v1.93.0-docking`。
 
+## [0.1.1] - 2026-10-21
+
+### 修复
+
+- **可编辑数值的编辑态对齐**: 拖动条(DragFloat/DragInt)与颜色编辑(ColorEdit3/4)的数值在静止时居中,
+  双击进入临时输入框后却跳到最左侧。现在编辑期间按实际文本量动态调整 `FramePadding.x`,
+  让临时输入框里的文本仍落在原来的居中位置, 输入过程中也不漂移; 新增两项 headless 回归测试。
+- **窗口四角是直角**: 自绘标题栏用 `WM_NCCALCSIZE` 把客户区铺满整个窗口后, DWM 不再按系统边框
+  自动切圆角, 窗口四角只剩方形填充。安装标题栏时显式调用
+  `DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)`,
+  并链接 `dwmapi`; Win10 上调用失败但无害。
+
 ## [0.1.0] - 2026-10-20
 
 首个公开版本。

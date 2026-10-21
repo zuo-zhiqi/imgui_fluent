@@ -15,7 +15,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-    project(fluent VERSION 0.1.0 LANGUAGES CXX)
+    project(fluent VERSION 0.1.1 LANGUAGES CXX)
 endif()
 
 get_filename_component(FLUENT_IMGUI_DEFAULT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
@@ -104,6 +104,10 @@ if (FLUENT_IMGUI_SOURCE_DIR)
     target_include_directories(fluent PUBLIC "${FLUENT_IMGUI_SOURCE_DIR}")
 endif()
 target_link_libraries(fluent PUBLIC ${FLUENT_IMGUI_TARGET})
+if (WIN32)
+    # platform/win32_title_bar.cpp 用 DwmSetWindowAttribute 请求 Win11 圆角
+    target_link_libraries(fluent PRIVATE dwmapi)
+endif()
 
 # 库里有大量中文字面量, MSVC 不显式声明源码编码会按本地代码页解读
 if (MSVC)
