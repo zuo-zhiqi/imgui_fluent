@@ -1023,6 +1023,65 @@ void TestDragEditKeepsCenter()
     CHECK_NEAR((editing.min_x + editing.max_x) * 0.5f, field_center, 2.0f);
 }
 
+// 按住拖动/上下拖动都不能改值, 只有双击进入文本编辑后输入才生效。
+void TestDragOnlyChangesInTextEdit()
+{
+    HeadlessCtx ctx(true);
+    float value = 12.5f;
+    ImRect field;
+    bool drag_active = false, edit_active = false;
+
+    for (int frame = 0; frame < 42; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        const ImVec2 center = field.GetCenter();
+        if (frame == 0)
+            io.AddMousePosEvent(900.0f, 600.0f);
+        else if (frame == 5)
+            io.AddMousePosEvent(center.x + 90.0f, center.y + 60.0f);
+        else if (frame == 6)
+            io.AddMousePosEvent(center.x + 180.0f, center.y - 50.0f);
+        else
+            io.AddMousePosEvent(center.x, center.y);
+        // 先按住拖动; 超过双击间隔后, 再双击进入文本编辑并输入 7
+        if (frame == 3)  io.AddMouseButtonEvent(0, true);
+        if (frame == 8)  io.AddMouseButtonEvent(0, false);
+        if (frame == 30) io.AddMouseButtonEvent(0, true);
+        if (frame == 31) io.AddMouseButtonEvent(0, false);
+        if (frame == 33) io.AddMouseButtonEvent(0, true);
+        if (frame == 34) io.AddMouseButtonEvent(0, false);
+        if (frame == 36) io.AddInputCharacter('7');
+        if (frame == 37) io.AddKeyEvent(ImGuiKey_Enter, true);
+        if (frame == 38) io.AddKeyEvent(ImGuiKey_Enter, false);
+
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(40.0f, 40.0f));
+        ImGui::SetNextWindowSize(ImVec2(520.0f, 240.0f));
+        ImGui::Begin("drag_edit_only", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar);
+        ImGui::PushItemWidth(300.0f);
+        Fluent::DragFloat("偏移", &value, 1.0f, 0.0f, 100.0f, "%.1f");
+        ImGui::PopItemWidth();
+        if (frame == 0)
+            field = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        if (frame >= 3 && frame <= 8)
+            drag_active |= ImGui::IsItemActive();
+        if (frame >= 33)
+            edit_active |= io.WantTextInput;
+        ImGui::End();
+        ImGui::Render();
+
+        if (frame >= 4 && frame <= 9)
+            CHECK_NEAR(value, 12.5f, 0.0001f); // 拖动全程不动值
+        if (frame == 35)
+            CHECK_NEAR(value, 12.5f, 0.0001f); // 刚进入编辑、尚未输入
+    }
+
+    CHECK(drag_active);
+    CHECK(edit_active);
+    CHECK_NEAR(value, 7.0f, 0.0001f);
+}
+
 void TestColorEditComponentKeepsCenter()
 {
     HeadlessCtx ctx(true);
@@ -1082,6 +1141,53 @@ void TestColorEditComponentKeepsCenter()
     CHECK_NEAR((editing.min_x + editing.max_x) * 0.5f, comp_center, 2.5f);
 }
 
+// 滚轮不能在一帧里整格瞬移: 目标值一次加满, 当前偏移逐帧逼近, 同时保持单调。
+void TestSmoothScrollAnimatesWheel()
+{
+    HeadlessCtx ctx(true);
+    float step = 0.0f, first = -1.0f, prev = -1.0f, settled = 0.0f;
+    bool monotonic = true;
+
+    for (int frame = 0; frame < 50; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(160.0f, 120.0f); // 落在内容子窗口里
+        if (frame == 2)
+            io.AddMouseWheelEvent(0.0f, -1.0f); // 向下滚一格
+
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(600.0f, 400.0f));
+        ImGui::Begin("smooth_scroll_host", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar);
+        ImGui::BeginChild("smooth_area", ImVec2(320.0f, 220.0f), 0, ImGuiWindowFlags_NoScrollWithMouse);
+        Fluent::SmoothScrollY();
+        if (frame == 0)
+            step = ImTrunc(ImMin(5.0f * ImGui::GetFontSize(), ImGui::GetWindowHeight() * 0.67f));
+        ImGui::Dummy(ImVec2(80.0f, 2000.0f)); // 撑出滚动范围
+        const float scroll = ImGui::GetScrollY();
+        ImGui::EndChild();
+        ImGui::End();
+        ImGui::Render();
+
+        if (frame == 3)
+            first = scroll; // 滚轮之后的首个生效帧
+        if (frame >= 3 && frame < 40)
+        {
+            if (scroll + 0.01f < prev)
+                monotonic = false;
+            prev = scroll;
+        }
+        settled = scroll;
+    }
+
+    CHECK(step > 10.0f);
+    CHECK(first > 0.0f);
+    CHECK(first < step * 0.6f); // 只走了第一小段, 不是整格
+    CHECK(monotonic);
+    CHECK_NEAR(settled, step, 1.0f);
+}
+
 // ==================================================================== 入口 ====
 
 int main(int, char**)
@@ -1099,7 +1205,9 @@ int main(int, char**)
     Run("animation public api",    TestAnimationPublicApi);
     Run("all widgets smoke",       TestAllWidgetsSmoke);
     Run("drag edit alignment",     TestDragEditKeepsCenter);
+    Run("drag only edits in text", TestDragOnlyChangesInTextEdit);
     Run("color edit alignment",    TestColorEditComponentKeepsCenter);
+    Run("smooth wheel scrolling",  TestSmoothScrollAnimatesWheel);
     Run("toast queue",             TestToastQueue);
     Run("toast layering",          TestToastLayering);
     Run("dialog flow",             TestDialogFlow);

@@ -24,13 +24,30 @@ build_msvc.bat          # 需要 "x64 Native Tools Command Prompt for VS"
 调试建议再编一份 **Debug 版**(`-DCMAKE_BUILD_TYPE=Debug`): Release 带 `NDEBUG`, ImGui 的
 `IM_ASSERT` 会被编掉; 而且 MinGW 下别给链接器加 `-mwindows`, 否则 stdout/stderr 看不见。
 
+### 文件布局
+
+`main.cpp` 只留后端(Win32 窗口 / D3D11 设备 / ImGui 初始化 / 主循环 / 探针注入), 界面按职责分文件:
+
+| 文件 | 内容 |
+| --- | --- |
+| `main.cpp` | 命令行入口、D3D 辅助、WndProc、主循环 |
+| `demo.h` | 跨文件共享的 `DemoOptions` / `DemoState` / 页面入口声明 |
+| `demo_options.cpp` | 命令行解析 |
+| `demo_probe.cpp` | KEY 登记表、`DemoMark`、鼠标事件注入 |
+| `demo_ui.cpp` | 标题栏、导航栏、内容列、菜单栏、页面分发、对话框、Toast |
+| `demo_cards.cpp` | 多页复用的外观卡片与选择卡片 |
+| `page_home.cpp` / `page_components.cpp` / `page_input.cpp` / `page_views.cpp` / `page_settings.cpp` / `page_notifications.cpp` | 每个导航页一个文件 |
+
+控件的状态都放在 `DemoState g_demo` 里(定义在 `demo_ui.cpp`), 所以页面之间切换不会丢值;
+要加一个页面就往 `demo.h` 加一个入口声明、新建 `page_xxx.cpp`, 再在 `demo_ui.cpp` 的 `switch` 里接上。
+
 ## 2. 页面
 
 | `--page` | 导航项 | 内容 |
 | --- | --- | --- |
 | 0 | 主页 | 页标题 + 外观卡片(深色模式开关、音量/不透明度滑块、应用主题下拉) |
 | 1 | 组件 | 按钮四种变体 / 图标按钮 / 徽标 / 复选 / 单选 / 开关 / 进度条 / 进度环 |
-| 2 | 输入 | 文本框、多行、NumberBox、滑块、拖拽数值、颜色编辑 |
+| 2 | 输入 | 文本框、多行、NumberBox、滑块、可编辑数值、颜色编辑 |
 | 3 | 视图 | 列表、树、选项卡、表格、图表 |
 | 4 | 设置 | 外观卡片 + 选择控件卡片(与 0/1 复用同一批控件) |
 | 5 | 通知与设置 | Toast 队列、ContentDialog、JSON 存盘 |
@@ -85,9 +102,10 @@ build/im_fluent_demo/im_fluent_demo.exe --page=5 --click=toast-normal --exit-aft
 
 ### 注入是怎么做的
 
-`DrawFluentDemo()` 每帧重画时对目标控件调一次 `DemoMark("key")`, 记下它的
-`GetItemRectMin()/Max()`; 主循环在 `ImGui_ImplWin32_NewFrame()` 之后、`ImGui::NewFrame()` 之前
-调 `io.AddMousePosEvent()` / `io.AddMouseButtonEvent()` 把事件塞进 ImGui 队列。
+`DrawFluentDemo()` 每帧重画时对目标控件调一次 `DemoMark("key")`(散落在 `demo_ui.cpp` 与各
+`page_*.cpp` 里), 记下它的 `GetItemRectMin()/Max()`; `demo_probe.cpp` 的 `ProbeInject()` 在
+`ImGui_ImplWin32_NewFrame()` 之后、`ImGui::NewFrame()` 之前调 `io.AddMousePosEvent()` /
+`io.AddMouseButtonEvent()` 把事件塞进 ImGui 队列。
 
 两个关键细节:
 
@@ -96,9 +114,9 @@ build/im_fluent_demo/im_fluent_demo.exe --page=5 --click=toast-normal --exit-aft
 - **按下/抬起之间留了 8 帧悬停**。先让 hover 动画走完再按, 否则截到的是中间态; 按下保持 4 帧再抬起,
   抬起时控件仍被悬停, `IsItemClicked` 才会触发。
 
-要加一个新 KEY: 在 `kProbeKeys[]` 里登记(给 `--probe-list` 用), 并在 `DrawFluentDemo()` 里紧跟
-目标控件之后调一次 `DemoMark("key")`。控件本身必须已经用 `InvisibleButton` 或 ImGui 交互控件占了
-一个 item, 否则 `GetItemRect*` 量到的是上一个 item。
+要加一个新 KEY: 在 `demo_probe.cpp` 的 `kProbeKeys[]` 里登记(给 `--probe-list` 用), 并在控件所在的
+`page_*.cpp` 或 `demo_cards.cpp` 里紧跟目标控件之后调一次 `DemoMark("key")`。控件本身必须已经用
+`InvisibleButton` 或 ImGui 交互控件占了一个 item, 否则 `GetItemRect*` 量到的是上一个 item。
 
 ## 5. 三个工具
 

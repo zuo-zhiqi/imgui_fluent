@@ -133,6 +133,7 @@ IMGUI_API void ResetAnimationStates();  // 全部丢弃(销毁/重建 ImGui 上�
 #include "widgets/plot.h"
 #include "widgets/card.h"
 #include "widgets/separator.h"
+#include "widgets/smooth_scroll.h"
 #include "widgets/badge.h"
 #include "widgets/tooltip.h"
 #include "widgets/toast.h"

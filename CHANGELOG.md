@@ -6,6 +6,23 @@
 目标 Dear ImGui 版本是 1.93.0 WIP(docking 分支, `IMGUI_VERSION_NUM = 19297`)，
 默认由 CMake `FetchContent` 拉取上游 tag `v1.93.0-docking`。
 
+## [0.1.2] - 2026-10-21
+
+### 新增
+
+- **滚轮平滑滚动** `Fluent::SmoothScrollY()`: 原生 ImGui 每格滚轮把偏移直接挪 5 行(约 80px),
+  高刷新率下看起来像掉帧。现在滚轮先累加到目标偏移, 当前偏移每帧指数逼近(约 150ms 走完一格);
+  嵌套滚动区只让最内层响应, 拖动滚动条/键盘翻页/程序化 `SetScrollY` 会中止动画并接管。
+  窗口需带 `ImGuiWindowFlags_NoScrollWithMouse`; 演示程序的内容列与导航栏已接入。
+
+### 变更
+
+- **演示程序拆分为多文件**: `examples/im_fluent_demo/main.cpp` 原先 900 多行, 现在 `main.cpp` 只留
+  Win32 / D3D11 / ImGui 后端, 界面按导航页拆到 `page_*.cpp`, 共享状态与探针分别在 `demo.h` /
+  `demo_probe.cpp`。命令行、KEY 与视觉输出保持不变。
+- **数值框只能通过编辑改值**: `DragFloat/DragInt` 不再响应按住拖动和方向键微调,
+  只有双击 / Ctrl+单击进入文本编辑后才修改数值; 新增一项 headless 回归测试。
+
 ## [0.1.1] - 2026-10-21
 
 ### 修复

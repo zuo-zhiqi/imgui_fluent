@@ -14,6 +14,16 @@ set(_fluent_backends "${FLUENT_IMGUI_SOURCE_DIR}/backends")
 
 add_executable(im_fluent_demo
     "${CMAKE_CURRENT_LIST_DIR}/main.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/demo_options.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/demo_probe.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/demo_ui.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/demo_cards.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/page_home.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/page_components.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/page_input.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/page_views.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/page_settings.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/page_notifications.cpp"
     "${_fluent_backends}/imgui_impl_win32.cpp"
     "${_fluent_backends}/imgui_impl_dx11.cpp")
 

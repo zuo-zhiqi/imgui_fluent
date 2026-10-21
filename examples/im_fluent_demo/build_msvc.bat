@@ -9,7 +9,9 @@ set IMGUI=..\..\..
 if not exist obj_msvc mkdir obj_msvc
 cl /nologo /EHsc /utf-8 /MD /O2 /D_CRT_SECURE_NO_WARNINGS /Foobj_msvc\ ^
    /I%IMGUI% /I%FLUENT% /I%IMGUI%\backends ^
-   main.cpp ^
+   main.cpp demo_options.cpp demo_probe.cpp demo_ui.cpp demo_cards.cpp ^
+   page_home.cpp page_components.cpp page_input.cpp page_views.cpp ^
+   page_settings.cpp page_notifications.cpp ^
    %FLUENT%\im_fluent_core.cpp %FLUENT%\settings.cpp ^
    %FLUENT%\widgets\*.cpp %FLUENT%\platform\*.cpp ^
    %IMGUI%\imgui.cpp %IMGUI%\imgui_draw.cpp %IMGUI%\imgui_tables.cpp ^

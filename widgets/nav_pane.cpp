@@ -34,7 +34,9 @@ void BeginNavigationView(const char* id, float expanded_width)
     ImGui::PushStyleColor(ImGuiCol_ChildBg, g_palette.CardBackground);
     ImGui::PushStyleColor(ImGuiCol_Border, g_palette.CardBorder);
     // BeginChild 返回 false 只表示内容可跳过, EndChild 仍必须调用, 因此不在此处提前弹栈
-    ImGui::BeginChild(id, ImVec2(w, 0.0f), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoSavedSettings);
+    ImGui::BeginChild(id, ImVec2(w, 0.0f), ImGuiChildFlags_Borders,
+                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
+    SmoothScrollY();
 
     char glyph[8];
     EncodeUtf8(kGlyphNavToggle, glyph);

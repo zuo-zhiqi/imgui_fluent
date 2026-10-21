@@ -113,6 +113,7 @@ IMGUI_API bool ColorPicker4(const char* label, float col[4], ImGuiColorEditFlags
 
 - `Input*` 是 WinUI 的"上方 Header + 底部单线"样式(聚焦时底线变强调色)。
 - `NumberFloat/NumberInt` 是 NumberBox: 左右各一个 `−` / `+` 图标按钮, 带 min/max 夹取。
+- `DragFloat/DragInt` 不响应拖动: 按住拖动或方向键都不改值, 双击/Ctrl+单击进入文本编辑后才修改。
 - `Slider*` 用 WinUI 的滑珠(常态半径 10, 按压放大)与 4px 轨道。
 - 颜色系列在原生 ImGui 的颜色控件外面套 Fluent 留白与描边, 行为与原生一致。
 
@@ -124,11 +125,23 @@ IMGUI_API void EndCard();
 IMGUI_API void Separator();
 IMGUI_API void ProgressBar(float fraction, const ImVec2& size_arg = ImVec2(-1.0f, 0.0f), const char* label = nullptr);
 IMGUI_API void ProgressRing(float size = 32.0f);
+IMGUI_API void SmoothScrollY(float rate = 20.0f);
 ```
 
 - `BeginCard` 画一张 `CardBackground` + 1px 描边 + 8px 圆角的 WinUI SettingsCard, 内部留统一内边距;
   返回 `true` 表示内容需要绘制(裁剪掉时仍会走 `EndCard`)。
 - `ProgressRing` 是不确定进度圆环, **需要每帧调用**才能转起来。
+- `SmoothScrollY` 把滚轮从"整格瞬移"(原生一格约 80px)改为指数逼近, 约 150ms 走完一格。
+  窗口 flags 必须带 `ImGuiWindowFlags_NoScrollWithMouse`, 并在 `Begin/BeginChild` 之后调用:
+
+  ```cpp
+  ImGui::BeginChild("content", size, 0, ImGuiWindowFlags_NoScrollWithMouse);
+  Fluent::SmoothScrollY();
+  ```
+
+  嵌套滚动区各自调用即可, 滚轮只交给鼠标下最内层的可滚动窗口。拖动滚动条、键盘翻页和
+  程序调用的 `SetScrollY` 仍按原生方式生效, 并会中止正在进行的动画。`rate` 越大越快。
+  它只接管纵向滚轮, `NoScrollWithMouse` 会连同横向滚轮一起关掉。
 
 ## 列表与导航
 
