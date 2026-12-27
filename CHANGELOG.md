@@ -3,8 +3,46 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。本文件记录 `fluent` 库自身的发布历史。
 
-目标 Dear ImGui 版本是 1.93.0 WIP(docking 分支, `IMGUI_VERSION_NUM = 19297`)，
+目标 Dear ImGui 版本是 1.93.0(docking 分支, `IMGUI_VERSION_NUM = 19300`)，
 默认由 CMake `FetchContent` 拉取上游 tag `v1.93.0-docking`。
+
+## [0.3.0] - 2026-12-27
+
+### 新增
+
+- **跨平台字体加载**: 新增 `FontConfig` 与 `LoadFonts(const FontConfig&)`, 默认按平台探测系统字体
+  (Windows Segoe/微软雅黑/图标; Linux DejaVu/Noto + Noto CJK/文泉驿; macOS 系统字体), 并支持
+  `FLUENT_FONT` / `FLUENT_FONT_BOLD` / `FLUENT_FONT_CJK` / `FLUENT_FONT_ICONS` 环境变量与
+  显式路径覆盖。修复了旧实现固定 `SizePixels=0` 导致 headless `Fonts->Build()` 断言的问题,
+  并在切换 ImGui 上下文时丢弃失效的字体指针。
+- **主题配色同步 API** `SyncStyleFromPalette()`: 宿主改完 `g_palette` 后可把派生配色重新同步到
+  `ImGuiStyle.Colors`; 父模板 `App/app_ui.cpp` 已接入并改用 `Fluent::Button` / `Fluent::ToggleSwitch`。
+- **Linux CI**: GitHub Actions 增加 `ubuntu-latest` 的库构建 + ctest job。
+- **回归测试**扩到 549 项: 文字断行(空行/长英文/长词/截断 UTF-8/max_out)、Toast 空标题与 UTF-8 截断、
+  TabBar 样式栈平衡、`PreLabel` 隐藏 `##`、主题同步、Separator 几何、SliderInt 精度与 Ctrl+点击编辑、
+  NumberBox 失焦提交、键盘导航激活、Dialog 残留关闭请求/输入中回车保护、字体自动探测。
+
+### 修复
+
+- **Toast/MessageBar 卡死与越界**: `WrapTextLines()` 对空行(`\n\n`/行首 `\n`)死循环、长英文不换行、
+  溢出单元不回退; UTF-8 被按字节截断时越界读; 绘制行数超出 `tl[8]`/`bl[16]`; 空标题读未初始化指针;
+  两个队列管理器在 ImGui 上下文切换后残留旧条目。
+- **TabBar 样式变量泄漏**: `BeginTabBar()` 返回 false 时未弹出已压入的 3 个 style var。
+- **NumberBox 失焦丢值**: 去掉 `EnterReturnsTrue`, 编辑中/失焦时都写回值; 步进按钮支持键盘激活。
+- **Separator 不可见**: `Dummy(-1)` 不会解析负宽度, 改用 `CalcItemSize(-1, ...)`。
+- **键盘导航失效**: Button/CheckBox/RadioButton/ToggleSwitch/Selectable/Tree/NavPane/ToolBar/Breadcrumb/
+  KeyBinder/Calendar/DayCell 等改用 `InvisibleButton` 返回值, 支持 Enter/Space 激活。
+- **Dialog**: 捕获 Begin 前活动输入项与对话框内子弹层状态, 输入框里回车/Esc 不再误关对话框;
+  未打开时的 `CloseDialog` 不再留存并误杀下一次打开; 上下文切换自动清空状态。
+- **KeyBinder**: 点击别处/窗口失焦立即取消监听, 避免继续截获其他输入框的按键。
+- **Roller**: 状态键改用 `Mix2(id, n)`, 同窗口多个实例不再共享拖拽/动画; 聚焦时抢占 Up/Down。
+- **Slider**: `SliderInt` 不再经由 `float` 转换丢精度/UB; 增加方向键/PageUp/PageDown/Home/End 与
+  Ctrl+点击行内输入; `PreLabel` 不再把 `##` 后的隐藏 ID 画出来。
+- **其它**: ToggleSwitch 宽度取 on/off 文本最大值且判空、LCDNumber 小数位容量、SuggestBox 采纳后
+  可再次点击展开、ToolBarSeparator 计数器重置、FlowLayout 使用 `WorkRect`、Button 文本裁剪、
+  Text 不再受 512 字节缓冲限制、CalendarPicker 年份上限 9999、Table 行底色条件、ColorEdit
+  空闲时不再每帧做格式化、动画表改为哈希查表(O(1))、修复 `Settings` 的尾随内容/重复键/非法数字
+  校验以及 `ToJson` 转义缓冲可能截断的问题。
 
 ## [0.2.0] - 2026-10-21
 

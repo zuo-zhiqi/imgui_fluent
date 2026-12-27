@@ -11,9 +11,8 @@ bool CheckBox(const char* label, bool* value)
     const float gap = tsz.x > 0.0f ? Sc(8.0f) : 0.0f;
     const ImVec2 size(box + gap + tsz.x, ImMax(Sc(g_metrics.ControlHeight), box));
 
-    ImGui::InvisibleButton(label, size, ImGuiButtonFlags_EnableNav);
-    bool changed = false;
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) { *value = !*value; changed = true; }
+    const bool changed = ImGui::InvisibleButton(label, size, ImGuiButtonFlags_EnableNav);
+    if (changed) { *value = !*value; }
 
     const ImGuiID id = ImGui::GetID(label);
     const float ah = EaseAnim(Mix2(id, 1), ImGui::IsItemHovered() ? 1.0f : 0.0f);
@@ -51,7 +50,6 @@ bool CheckBox(const char* label, bool* value)
         ImGui::RenderText(ImVec2(b.Max.x + gap, p.y + (size.y - tsz.y) * 0.5f), label, nullptr, true);
         ImGui::PopStyleColor();
     }
-    DrawFocusRing(ImRect(p, p + size), rounding);
     return changed;
 }
 

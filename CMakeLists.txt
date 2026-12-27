@@ -15,7 +15,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-    project(fluent VERSION 0.2.0 LANGUAGES CXX)
+    project(fluent VERSION 0.3.0 LANGUAGES CXX)
 endif()
 
 get_filename_component(FLUENT_IMGUI_DEFAULT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)

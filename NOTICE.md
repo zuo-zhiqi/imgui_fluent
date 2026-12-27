@@ -11,26 +11,26 @@
   2. `FLUENT_IMGUI_ROOT` 指向一份本地 Dear ImGui 源码树 → 用那份源码编译;
   3. 都没有时, 由 CMake FetchContent 在**配置阶段**从上游仓库拉取 `FLUENT_IMGUI_FETCH_TAG`
      (默认 `v1.93.0-docking`)。
-- 版本: 1.93 系列, `docking` 分支(`IMGUI_VERSION_NUM = 19297` 起)。
+- 版本: 1.93.0, `docking` 分支(`IMGUI_VERSION_NUM = 19300`)。
 - 用法: `fluent::fluent` 以静态库形式链接 imgui, 头文件与源码均未做任何修改。
 - ImGui 自带的 `imstb_rectpack.h` / `imstb_textedit.h` / `imstb_truetype.h` 由 Sean Barrett 等人
   以 Public Domain / MIT 提供, 许可信息在各文件头部。
 
-## Windows 系统字体
+## 系统字体
 
-`Fluent::LoadFonts()` 在运行时按绝对路径从 `C:/Windows/Fonts/` 探测并加载:
+`Fluent::LoadFonts()` 默认在运行时按平台探测系统字体, 也可以传 `FontConfig` 或设置环境变量
+`FLUENT_FONT` / `FLUENT_FONT_BOLD` / `FLUENT_FONT_CJK` / `FLUENT_FONT_ICONS` 显式指定路径:
 
-| 用途 | 字体 | 实际探测的文件 |
-| --- | --- | --- |
-| 基础字体 | Segoe UI Variable → Segoe UI → Arial | `segoevls.ttf` / `segoeui.ttf` / `arial.ttf` |
-| 半粗体(标题层级) | Segoe UI Bold | `segoeuib.ttf` |
-| 中文 | Microsoft YaHei(微软雅黑) | `msyh.ttc` |
-| 图标 | Segoe Fluent Icons → Segoe MDL2 Assets | `SegoeIcons.ttf` / `segmdl2.ttf` |
+| 用途 | Windows | Linux | macOS |
+| --- | --- | --- | --- |
+| 基础字体 | Segoe UI Variable → Segoe UI → Arial | DejaVu Sans / Noto Sans / Liberation Sans | SFNS / Helvetica / Arial |
+| 半粗体 | Segoe UI Bold | DejaVu Sans Bold / Noto Sans Bold | Helvetica |
+| 中文 | Microsoft YaHei(微软雅黑) | Noto Sans CJK / 文泉驿 / Droid Sans Fallback | PingFang / STHeiti |
+| 图标 | Segoe Fluent Icons → Segoe MDL2 Assets | 无内置候选(需用 `FLUENT_FONT_ICONS` 指定) | 无内置候选 |
 
-这些字体归 Microsoft 所有, 授权随 Windows 版本与设备的许可条款走, **不随本库分发**。
-在非 Windows 平台或缺字体的机器上, 加载会失败并返回 `false`(不 assert), 界面退化为默认字体、
-图标位置留空; 需要保证观感时请自行 `io.Fonts->AddFontFromFileTTF()` 换成有授权的字体,
-再调 `Fluent::ApplyTheme()` 之后的度量设置。
+这些字体归各自厂商所有, 授权随操作系统与设备的许可条款走, **不随本库分发**。
+缺字体时 `LoadFonts()` 返回 `false`(不 assert), 界面退化为 ImGui 内置字体; 图标字体缺失时
+依赖字形的控件会退化为替代字符。需要保证观感时请用 `FontConfig`/环境变量换成有授权的字体。
 
 ## WinUI 3 / Fluent Design
 

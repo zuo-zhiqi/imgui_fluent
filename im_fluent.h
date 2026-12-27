@@ -1,6 +1,6 @@
 // im_fluent.h - WinUI 3 / Fluent Design 风格的 Dear ImGui 控件库(总入口)
 //
-// 针对 ImGui 1.92+ / docking 分支实现。
+// 针对 ImGui 1.93.0 (docking 分支, IMGUI_VERSION_NUM 19300) 实现。
 //
 // 目录结构(一个控件一个文件):
 //   fluent/im_fluent.h            本文件: 公共类型 + 汇总包含 widgets/*.h
@@ -94,10 +94,27 @@ extern IMGUI_API Metrics g_metrics;
 // 原生 ImGui 控件(菜单/表格/选项卡/树/滚动条等)的配色与圆角也在此处统一为 Fluent 观感。
 IMGUI_API void ApplyTheme(bool dark);
 
-// 加载 Segoe UI Variable Text / Segoe UI 作为基础字体，FontSizeBase 设为 base_size。
-// with_cjk=true 时合并 Microsoft YaHei 以支持中文；图标字体(Segoe Fluent Icons / MDL2)
-// 加载成功则供 IconButton / 树形箭头 / NumberBox 按钮使用。字体缺失返回 false(不 assert)。
+// 把当前 g_palette(宿主可能已覆盖 Accent/TextPrimary/CardBackground 等)重新同步到
+// ImGuiStyle.Colors。宿主自定义配色时: ApplyTheme(dark) -> 改 g_palette -> 调本函数。
+IMGUI_API void SyncStyleFromPalette();
+
+// 字体配置: 四个路径都为 nullptr 时按平台自动探测系统字体(Windows: Segoe UI / 微软雅黑 /
+// Segoe Fluent Icons; Linux: Noto Sans / DejaVu + Noto CJK / 文泉驿; macOS: 系统字体)。
+// 也可用环境变量 FLUENT_FONT / FLUENT_FONT_BOLD / FLUENT_FONT_CJK / FLUENT_FONT_ICONS 覆盖。
+struct FontConfig {
+    const char* text      = nullptr;  // 常规字体(拉丁)
+    const char* text_bold = nullptr;  // 半粗/粗体字体, 找不到时退回常规字体
+    const char* cjk       = nullptr;  // 中文字体, with_cjk=false 时忽略
+    const char* icons     = nullptr;  // 图标字体(Segoe Fluent Icons / MDL2 等)
+    bool        with_cjk  = true;
+    float       base_size = 16.0f;
+};
+
+// 加载基础字体并把 FontSizeBase 设为 base_size。
+// with_cjk=true 时合并中文字体; 图标字体加载成功则供 IconButton / 树形箭头 / NumberBox 按钮使用。
+// 字体缺失返回 false(不 assert)。
 IMGUI_API bool LoadFonts(float base_size = 16.0f, bool with_cjk = true);
+IMGUI_API bool LoadFonts(const FontConfig& cfg);
 IMGUI_API ImFont* GetIconFont(); // 可能为 nullptr
 
 // ----------------------------------------------------------------- 动画 ----

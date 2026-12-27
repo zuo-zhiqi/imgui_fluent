@@ -13,22 +13,55 @@ static ImGuiID    s_pending_close = 0;
 static ImGuiID    s_open_dialog = 0;     // 当前正在显示的对话框
 static bool       s_in_dialog = false;   // 本帧是否真的 Begin 了(决定 EndDialog 是否要 EndPopup)
 static DialogResult s_result = DialogResult::None;
+static ImGuiContext* s_ctx = nullptr;
+static bool       s_active_at_begin = false;   // BeginDialog 时是否已有活动输入项
+static bool       s_prev_inner_popup = false;  // 上一帧对话框内是否开着子弹层(combo/menu)
 
-void OpenDialog(const char* id) { s_pending_open = ImHashStr(id); }
+static void SyncDialogContext()
+{
+    ImGuiContext* current = ImGui::GetCurrentContext();
+    if (s_ctx == current)
+        return;
+    s_ctx = current;
+    s_pending_open = 0;
+    s_pending_close = 0;
+    s_open_dialog = 0;
+    s_in_dialog = false;
+    s_result = DialogResult::None;
+    s_active_at_begin = false;
+    s_prev_inner_popup = false;
+}
+
+void OpenDialog(const char* id)
+{
+    SyncDialogContext();
+    s_pending_open = ImHashStr(id);
+    s_pending_close = 0;
+}
 
 void CloseDialog(const char* id)
 {
+    SyncDialogContext();
     const ImGuiID gid = ImHashStr(id);
     if (s_pending_open == gid)
         s_pending_open = 0;
-    else
+    else if (s_open_dialog == gid)
         s_pending_close = gid;
+    // 对话框既没打开也没排队: 这是空操作, 不能留下会在以后打开时立刻生效的关闭请求
 }
 
-bool IsDialogOpen(const char* id) { return s_open_dialog != 0 && s_open_dialog == ImHashStr(id); }
+bool IsDialogOpen(const char* id)
+{
+    SyncDialogContext();
+    return s_open_dialog != 0 && s_open_dialog == ImHashStr(id);
+}
 
 bool BeginDialog(const char* id, const char* title, const ImVec2& size_arg)
 {
+    SyncDialogContext();
+    // 必须在内容(InputText 等)绘制前采样: 输入框会在同一帧内消费 Enter/Esc 并清掉 ActiveId,
+    // 等到 EndDialog 再查 IsAnyItemActive() 永远来不及。
+    s_active_at_begin = ImGui::IsAnyItemActive();
     s_in_dialog = false;
     s_result = DialogResult::None;
 
@@ -41,6 +74,8 @@ bool BeginDialog(const char* id, const char* title, const ImVec2& size_arg)
     {
         ImGui::OpenPopup(id);
         s_pending_open = 0;
+        s_pending_close = 0;
+        s_prev_inner_popup = false;
     }
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -137,17 +172,24 @@ void DialogFooter(DialogButtons spec, const char* l1, const char* l2, const char
 
 DialogResult EndDialog()
 {
+    SyncDialogContext();
     if (!s_in_dialog)
         return DialogResult::None;
 
     DialogResult res = s_result;
-    if (s_pending_close == s_open_dialog)
+    if (s_open_dialog != 0 && s_pending_close == s_open_dialog)
     {
         res = DialogResult::Close;
         s_pending_close = 0;
     }
-    // 正在输入框里打字时不吃回车/Esc(输入框会自己处理)
-    if (res == DialogResult::None && !ImGui::IsAnyItemActive())
+    // 正在输入框里打字/对话框内有子弹层时不吃回车/Esc(它们会自己处理)
+    ImGuiContext& g = *GImGui;
+    const bool inner_popup = g.OpenPopupStack.Size > 1;
+    const bool typing_or_popup = s_active_at_begin || ImGui::IsAnyItemActive() ||
+                                 inner_popup || s_prev_inner_popup;
+    s_prev_inner_popup = inner_popup;
+    if (res == DialogResult::None && !typing_or_popup &&
+        ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
     {
         if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
             res = DialogResult::Close;
@@ -158,6 +200,7 @@ DialogResult EndDialog()
     {
         ImGui::CloseCurrentPopup();
         s_open_dialog = 0;
+        s_pending_close = 0;
     }
 
     ImGui::EndPopup();

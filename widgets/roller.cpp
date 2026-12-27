@@ -31,10 +31,11 @@ bool Roller(const char* label, const char* const* items, int count, int* index,
     const bool focused = ImGui::IsItemFocused();
     const ImRect r(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     ImGuiStorage* st = ImGui::GetStateStorage();
-    const ImGuiID anim_key  = ImGui::GetID("##roller_anim");
-    const ImGuiID drag_key  = ImGui::GetID("##roller_drag");
-    const ImGuiID move_key  = ImGui::GetID("##roller_moved");
-    const ImGuiID wheel_key = ImGui::GetID("##roller_wheel");
+    // 状态键必须绑定到本控件的 id: 否则同窗口两个 Roller 会共用拖拽/动画/滚轮状态
+    const ImGuiID anim_key  = Mix2(id, 1);
+    const ImGuiID drag_key  = Mix2(id, 2);
+    const ImGuiID move_key  = Mix2(id, 3);
+    const ImGuiID wheel_key = Mix2(id, 4);
 
     ImGuiIO& io = ImGui::GetIO();
     const float dt = ImClamp(io.DeltaTime, 0.0f, 0.1f);
@@ -64,6 +65,9 @@ bool Roller(const char* label, const char* const* items, int count, int* index,
 
     if (focused)
     {
+        // 先声明所有权, 否则 ImGui 导航会把 Up/Down 当成换焦点
+        ImGui::SetKeyOwner(ImGuiKey_UpArrow, id);
+        ImGui::SetKeyOwner(ImGuiKey_DownArrow, id);
         if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
             new_index = ImMax(0, new_index - 1);
         if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
@@ -147,8 +151,6 @@ bool Roller(const char* label, const char* const* items, int count, int* index,
     }
     dl->PopClipRect();
 
-    if (focused)
-        DrawFocusRing(r, rounding);
     return changed;
 }
 

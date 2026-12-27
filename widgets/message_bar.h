@@ -45,6 +45,9 @@ public:
 
     ImVector<MessageBarEntry> Items;
     int max_visible = 3;
+    ImGuiContext* ctx = nullptr;   // 队列所属的 ImGui 上下文; 上下文切换时自动清空
+
+    IMGUI_API void SyncContext();
 };
 
 IMGUI_API MessageBarManager& MessageBars();

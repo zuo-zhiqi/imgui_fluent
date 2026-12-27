@@ -27,6 +27,7 @@ bool SuggestBox(const char* label, char* buf, size_t buf_size,
     const ImVec2 rmax = ImGui::GetItemRectMax();
     const bool active = ImGui::IsItemActive();
     const bool clicked = ImGui::IsItemClicked();
+    const bool activated = ImGui::IsItemActivated();
 
     ImGui::PushID(id_buf);
     const ImGuiID popup_id = ImGui::GetID("##suggest_popup");
@@ -34,14 +35,14 @@ bool SuggestBox(const char* label, char* buf, size_t buf_size,
     const ImGuiID suppress_key = ImGui::GetID("##suggest_suppress");
     ImGuiStorage* parent_st = ImGui::GetStateStorage();
 
-    if (edited)
+    if (edited || clicked || activated)
         parent_st->SetBool(suppress_key, false);
     const bool suppress = parent_st->GetBool(suppress_key, false);
 
     bool result = false;
     int hover = parent_st->GetInt(hover_key, 0);
 
-    if ((edited || clicked) && active && buf[0] != '\0' && !suppress)
+    if ((edited || clicked || activated) && active && buf[0] != '\0' && !suppress)
         ImGui::OpenPopup(popup_id);
 
     ImGui::SetNextWindowPos(ImVec2(rmin.x, rmax.y + Sc(2.0f)));

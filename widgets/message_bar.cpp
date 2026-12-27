@@ -66,12 +66,15 @@ void SlideOffset(MessageBarPosition pos, float k, float* dx, float* dy)
 ImGuiID MessageBarManager::Show(const char* title, const char* body, ToastVariant variant,
                                 MessageBarPosition position, float duration)
 {
+    SyncContext();
     static ImGuiID s_seq = 0;
     MessageBarEntry e;
     memset(&e, 0, sizeof(e));
     e.id = ++s_seq;
     ImStrncpy(e.title, title ? title : "", IM_COUNTOF(e.title));
     ImStrncpy(e.body, body ? body : "", IM_COUNTOF(e.body));
+    Utf8Truncate(e.title);
+    Utf8Truncate(e.body);
     e.variant = variant;
     e.position = position;
     e.remain = duration;
@@ -101,8 +104,19 @@ void MessageBarManager::Clear() { Items.clear(); }
 int  MessageBarManager::Count() const { return Items.Size; }
 void MessageBarManager::SetMaxVisible(int n) { max_visible = ImMax(1, n); }
 
+void MessageBarManager::SyncContext()
+{
+    ImGuiContext* current = ImGui::GetCurrentContext();
+    if (ctx != current)
+    {
+        Items.clear();
+        ctx = current;
+    }
+}
+
 ImGuiID MessageBarManager::Render(float top_inset)
 {
+    SyncContext();
     if (Items.empty())
         return 0;
 
@@ -156,12 +170,14 @@ ImGuiID MessageBarManager::Render(float top_inset)
         const float title_lh = ImGui::GetTextLineHeight();
         const char* tl[8] = {};
         int t_lines = WrapTextLines(e.title, text_w, tl, 8);
+        t_lines = ImMin(t_lines, (int)IM_COUNTOF(tl));
         ImGui::PopFont();
 
         ImGui::PushFont(body_font, base);
         const float body_lh = ImGui::GetTextLineHeight();
         const char* bl[16] = {};
         int b_lines = WrapTextLines(e.body, text_w, bl, 16);
+        b_lines = ImMin(b_lines, (int)IM_COUNTOF(bl));
         ImGui::PopFont();
 
         const float content_h = (float)t_lines * title_lh + (float)b_lines * body_lh +
@@ -277,8 +293,7 @@ ImGuiID MessageBarManager::Render(float top_inset)
         if (open)
         {
             ImGui::SetCursorScreenPos(r.Min);
-            ImGui::InvisibleButton("##bar_hit", r.GetSize(), ImGuiButtonFlags_EnableNav);
-            const bool card_hit = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+            const bool card_hit = ImGui::InvisibleButton("##bar_hit", r.GetSize(), ImGuiButtonFlags_EnableNav);
             e.hovered = ImGui::IsItemHovered();
 
             ImGui::SetCursorScreenPos(ImVec2(r.Max.x - close_w - Sc(4.0f), r.Min.y + Sc(6.0f)));

@@ -13,8 +13,7 @@ static bool SelectableCore(const char* label, bool selected, const ImVec2& size_
     if (sz.y <= 0.0f) sz.y = item_h;
     sz.x = ImMax(sz.x, tsz.x + Sc(28.0f));
 
-    ImGui::InvisibleButton(label, sz, ImGuiButtonFlags_EnableNav);
-    const bool clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    const bool clicked = ImGui::InvisibleButton(label, sz, ImGuiButtonFlags_EnableNav);
     const ImGuiID id = ImGui::GetID(label);
     const float ah = EaseAnim(Mix2(id, 1), (ImGui::IsItemHovered() && !ImGui::IsItemActive()) ? 1.0f : 0.0f);
     const float ap = EaseAnim(Mix2(id, 2), ImGui::IsItemActive() ? 1.0f : 0.0f);
@@ -43,7 +42,6 @@ static bool SelectableCore(const char* label, bool selected, const ImVec2& size_
     ImGui::PushStyleColor(ImGuiCol_Text, Mix(g_palette.TextSecondary, g_palette.TextPrimary, ImMax(as, ah)));
     ImGui::RenderText(tpos, label, nullptr, true);
     ImGui::PopStyleColor();
-    DrawFocusRing(r, rounding);
     return clicked;
 }
 

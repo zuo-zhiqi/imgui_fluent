@@ -3,12 +3,14 @@
 ## 1. 前置条件
 
 - **Dear ImGui 1.93(docking 分支)**。CMake 会依次尝试: 已有的 `imgui` 目标 → `FLUENT_IMGUI_ROOT`
-  下的源码 → 自动 FetchContent 拉取 `v1.93.0-docking`(`IMGUI_VERSION_NUM` 大约 19297 起)。
+  下的源码 → 自动 FetchContent 拉取 `v1.93.0-docking`(`IMGUI_VERSION_NUM = 19300`)。
   用到 `ImGuiStyle::FontSizeBase`、`ImTextureRef` 之前的 `ImGui::PushFont(ImFont*, float)` 重载、
-  `ImGuiButtonFlags_EnableNav`、`ImGuiChildFlags_AlwaysUseWindowPadding`, 更老的 1.92 之前版本编不过。
+  `ImGuiButtonFlags_EnableNav`、`ImGuiChildFlags_AlwaysUseWindowPadding`, 1.92 及更早版本编不过。
 - C++17, CMake ≥ 3.16。
-- Windows 上想加载中文字体需要系统里有微软雅黑(`msyh.ttc`); 图标需要 Segoe Fluent Icons 或 MDL2 Assets,
-  缺失时 `LoadFonts()` 返回 `false` 而不是 assert, 控件仍然可用(图标退化为空)。
+- `LoadFonts()` 按平台自动探测系统字体(Windows: Segoe UI / 微软雅黑 / Segoe Fluent Icons;
+  Linux: DejaVu / Noto + Noto CJK / 文泉驿; macOS: 系统字体), 也可以用 `FontConfig` 或环境变量
+  `FLUENT_FONT` / `FLUENT_FONT_BOLD` / `FLUENT_FONT_CJK` / `FLUENT_FONT_ICONS` 指定路径。
+  字体缺失时返回 `false` 而不是 assert, 控件仍然可用; 非 Windows 上图标字体一般需要自己提供。
 - 自绘标题栏(`Fluent::TitleBar` + `platform/win32_title_bar.h`)只在 Win32 后端有意义, 其它平台跳过即可。
 
 ## 2. 接进工程
@@ -103,6 +105,8 @@ while (running) {
 几个容易漏的点:
 
 - **`ApplyTheme()` 必须在 `StyleColorsDark/Light()` 之后**, 否则会被原生样式盖掉。
+- **自定义配色**: 先 `ApplyTheme(dark)`, 再改 `g_palette` 的字段, 然后调 `Fluent::SyncStyleFromPalette()`
+  把派生出的原生控件配色一起刷新(否则只有 Fluent 控件变色, 原生菜单/表格还是旧色)。
 - **`Toasts().Render()` 每帧一次**, 它同时负责推进队列计时和淡入淡出; 不调用则通知永远不消失也不出现。
 - **`MessageBars().Render()` 也要每帧一次**, 计时与淡入淡出同样在 Render 里推进。用了自绘标题栏的宿主
   要传 `Fluent::MessageBars().Render(Fluent::TitleBarHeight())`, 上方与居中位置的条目才会避开标题栏。
@@ -171,8 +175,8 @@ if (Fluent::Settings::DefaultPath(path, sizeof(path), "my_app") > 0) {   // snpr
 }
 ```
 
-只支持"一个对象、值都是标量"的扁平 JSON; 遇到嵌套对象或数组 `Parse()` 整份失败(不猜语义)。
-键上限 63 字节, 字符串值上限 159 字节。
+只支持"一个对象、值都是标量"的扁平 JSON; 遇到嵌套对象/数组、重复键、非法数字(前导 `+`、`01`、
+`1e` 等)或对象后的尾随内容，`Parse()` 整份失败(不猜语义)。键上限 63 字节, 字符串值上限 159 字节。
 
 ## 7. 动画状态的回收
 

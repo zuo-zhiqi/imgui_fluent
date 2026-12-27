@@ -60,15 +60,13 @@ void DrawGlyph(const ImRect& r, ImWchar glyph, ImU32 col)
 bool NavButton(const char* id, const ImRect& r, ImWchar glyph)
 {
     ImGui::SetCursorScreenPos(r.Min);
-    ImGui::InvisibleButton(id, r.GetSize(), ImGuiButtonFlags_EnableNav);
-    const bool clicked = ImGui::IsItemClicked();
+    const bool clicked = ImGui::InvisibleButton(id, r.GetSize(), ImGuiButtonFlags_EnableNav);
     const ImGuiID key = ImGui::GetID(id);
     const float ah = EaseAnim(Mix2(key, 1), ImGui::IsItemHovered() ? 1.0f : 0.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(r.Min, r.Max,
         U32(Mix(ImVec4(0, 0, 0, 0), g_palette.SubtleHover, ah)), Sc(g_metrics.CornerRadius));
     DrawGlyph(r, glyph, U32(Mix(g_palette.TextSecondary, g_palette.TextPrimary, ah)));
-    DrawFocusRing(r, Sc(g_metrics.CornerRadius));
     return clicked;
 }
 
@@ -79,8 +77,7 @@ bool DayCell(int y, int m, int d, bool selected, int today_y, int today_m, int t
     const ImRect r(p, p + ImVec2(cell, cell));
 
     ImGui::PushID(d);
-    ImGui::InvisibleButton("##day", r.GetSize(), ImGuiButtonFlags_EnableNav);
-    const bool clicked = ImGui::IsItemClicked();
+    const bool clicked = ImGui::InvisibleButton("##day", r.GetSize(), ImGuiButtonFlags_EnableNav);
     const bool hovered = ImGui::IsItemHovered();
     const ImGuiID id = ImGui::GetID("##day");
     ImGui::PopID();
@@ -109,8 +106,6 @@ bool DayCell(int y, int m, int d, bool selected, int today_y, int today_m, int t
     dl->AddText(ImVec2(ImFloor(r.GetCenter().x - sz.x * 0.5f),
                        ImFloor(r.GetCenter().y - sz.y * 0.5f)), col, text);
 
-    if (ImGui::IsItemFocused())
-        DrawFocusRing(r, rounding);
     return clicked;
 }
 
@@ -123,9 +118,12 @@ bool CalendarPicker(const char* label, int* year, int* month, int* day)
         return false;
 
     int sel_y = *year, sel_m = *month, sel_d = *day;
-    sel_y = ImMax(sel_y, 1);
+    sel_y = ImClamp(sel_y, 1, 9999);
     sel_m = ImClamp(sel_m, 1, 12);
     sel_d = ImClamp(sel_d, 1, DaysInMonth(sel_y, sel_m));
+    *year = sel_y;
+    *month = sel_m;
+    *day = sel_d;
 
     char id_buf[256];
     HiddenId(id_buf, IM_COUNTOF(id_buf), "fluent_calendar", label);
@@ -133,18 +131,16 @@ bool CalendarPicker(const char* label, int* year, int* month, int* day)
     ImGui::PushID(id_buf);
     const float h = Sc(g_metrics.ControlHeight);
     const float w = ImMax(ImGui::CalcItemWidth(), Sc(140.0f));
-    ImGui::InvisibleButton("##field", ImVec2(w, h), ImGuiButtonFlags_EnableNav);
+    const bool field_pressed = ImGui::InvisibleButton("##field", ImVec2(w, h), ImGuiButtonFlags_EnableNav);
     const ImGuiID field_id = ImGui::GetID("##field");
     const ImGuiID popup_id = ImGui::GetID("##cal_popup");
     const bool hovered = ImGui::IsItemHovered();
-    const bool focused = ImGui::IsItemFocused();
 
     ImGuiStorage* st = ImGui::GetStateStorage();
     ImGuiID view_y_key = ImGui::GetID("##cal_view_y");
     ImGuiID view_m_key = ImGui::GetID("##cal_view_m");
 
-    const bool open_requested = ImGui::IsItemClicked() ||
-        (focused && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_Space)));
+    const bool open_requested = field_pressed;
     if (open_requested)
     {
         st->SetInt(view_y_key, sel_y);
@@ -175,8 +171,6 @@ bool CalendarPicker(const char* label, int* year, int* month, int* day)
     dl->AddRect(r.Min + ImVec2(bt * 0.5f, bt * 0.5f), r.Max - ImVec2(bt * 0.5f, bt * 0.5f),
                 U32(border), rounding, 0, bt);
     DrawBottomBorder(dl, r, rounding, U32(g_palette.ControlBorderBottom));
-    if (focused)
-        DrawFocusRing(r, rounding);
 
     bool picked = false;
     const float cell = Sc(32.0f);

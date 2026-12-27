@@ -44,6 +44,7 @@ bool BeginToolBar(const char* str_id, float height)
         ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings);
     ImGui::GetStateStorage()->SetBool(ImGui::GetID(kFirstKey), true);
+    ImGui::GetStateStorage()->SetInt(ImGui::GetID("##fluent_toolbar_sep"), 0);
     return visible;
 }
 
@@ -72,8 +73,7 @@ bool ToolButton(const char* label, ImWchar glyph, bool selected, bool has_menu, 
     if (size_arg.x != 0.0f) size.x = size_arg.x;
     if (size_arg.y != 0.0f) size.y = size_arg.y;
 
-    ImGui::InvisibleButton(label, size, ImGuiButtonFlags_EnableNav);
-    const bool clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    const bool clicked = ImGui::InvisibleButton(label, size, ImGuiButtonFlags_EnableNav);
     const ImGuiID id = ImGui::GetID(label);
     const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
@@ -109,7 +109,6 @@ bool ToolButton(const char* label, ImWchar glyph, bool selected, bool has_menu, 
         DrawGlyph(Icon::ChevronDown, cr, txt_icon, ImGui::GetStyle().FontSizeBase * 0.70f);
     }
 
-    DrawFocusRing(r, Sc(g_metrics.CornerRadius));
     return clicked;
 }
 

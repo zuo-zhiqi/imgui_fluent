@@ -16,8 +16,7 @@ static bool TreeNodeCore(const char* label, bool default_open, bool indent_child
 
     char btn_id[256];
     HiddenId(btn_id, IM_COUNTOF(btn_id), "fluent_tree", label);
-    ImGui::InvisibleButton(btn_id, ImVec2(w, row_h), ImGuiButtonFlags_EnableNav);
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+    if (ImGui::InvisibleButton(btn_id, ImVec2(w, row_h), ImGuiButtonFlags_EnableNav))
     {
         open = !open;
         st->SetBool(id, open);
@@ -52,8 +51,6 @@ static bool TreeNodeCore(const char* label, bool default_open, bool indent_child
     ImGui::PushStyleColor(ImGuiCol_Text, g_palette.TextPrimary);
     ImGui::RenderText(ImVec2(r.Min.x + Sc(26.0f), r.GetCenter().y - tsz.y * 0.5f), label, nullptr, true);
     ImGui::PopStyleColor();
-    DrawFocusRing(r, rounding);
-
     if (open && indent_children)
         ImGui::Indent(Sc(20.0f));
     return open;

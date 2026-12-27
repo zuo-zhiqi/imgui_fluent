@@ -1,10 +1,12 @@
 // widgets/slider.cpp - WinUI Slider 实现
 #include "im_fluent_internal.h"
+#include <type_traits>
 
 namespace Fluent {
 using namespace Detail;
 
-static bool SliderCore(const char* label, float* v, float v_min, float v_max, const char* value_text)
+template <typename T>
+static bool SliderCore(const char* label, T* v, T v_min, T v_max, const char* fmt, const char* value_text)
 {
     const char* id_src = label ? label : "##fluent_slider";
     const float w = ImMax(ImGui::CalcItemWidth(), Sc(120.0f));
@@ -25,29 +27,98 @@ static bool SliderCore(const char* label, float* v, float v_min, float v_max, co
         ImGui::PopStyleColor();
     }
 
+    const ImGuiID id = ImGui::GetID(id_src);
     const float thumb_r = Sc(g_metrics.SliderThumbRadius);
     const float row_h = ImMax(Sc(28.0f), thumb_r * 2.0f + Sc(4.0f));
-    ImGui::InvisibleButton(id_src, ImVec2(w, row_h), ImGuiButtonFlags_EnableNav);
-    bool changed = false;
-    const ImGuiID id = ImGui::GetID(id_src);
+    const ImVec2 track_pos = ImGui::GetCursorScreenPos();
+    const ImRect full_bb(hp, track_pos + ImVec2(w, row_h));
+
+    // Ctrl+点击进入行内数值编辑(与原生 Slider 一致); 编辑期间用 ImGui 的临时输入框覆盖整条控件
+    const bool ctrl_click = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(full_bb.Min, full_bb.Max) &&
+                            ImGui::IsMouseClicked(0) && ImGui::GetIO().KeyCtrl;
+    if (ctrl_click || ImGui::TempInputIsActive(id))
+    {
+        if (ctrl_click)
+            ImGui::ClearActiveID();
+        ImGui::Dummy(ImVec2(w, row_h)); // 占位, 保持后续控件布局稳定
+        bool edited = false;
+        if constexpr (std::is_integral<T>::value)
+            edited = ImGui::TempInputScalar(full_bb, id, id_src, ImGuiDataType_S32, v, fmt, &v_min, &v_max);
+        else
+            edited = ImGui::TempInputScalar(full_bb, id, id_src, ImGuiDataType_Float, v, fmt, &v_min, &v_max);
+        return edited;
+    }
+
+    const bool pressed = ImGui::InvisibleButton(id_src, ImVec2(w, row_h), ImGuiButtonFlags_EnableNav);
     const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
+    const bool focused = ImGui::IsItemFocused();
+    (void)pressed;
 
     const ImVec2 p = ImGui::GetItemRectMin();
     const ImVec2 m(p.x + w, p.y + row_h);
     const float x0 = p.x + thumb_r, x1 = m.x - thumb_r;
     const float cy = p.y + row_h * 0.5f;
 
-    if (held && ImGui::IsMouseDown(ImGuiMouseButton_Left) && x1 > x0)
+    const double vmin = (double)v_min;
+    const double vmax = (double)v_max;
+    const double span = vmax - vmin;
+    bool changed = false;
+
+    auto commit = [&](double nv) -> bool
     {
-        const float tg = ImClamp((ImGui::GetMousePos().x - x0) / (x1 - x0), 0.0f, 1.0f);
-        const float nv = ImClamp(v_min + tg * (v_max - v_min), v_min, v_max);
-        if (nv != *v) { *v = nv; changed = true; }
+        nv = ImClamp(nv, vmin, vmax);
+        if constexpr (std::is_integral<T>::value)
+        {
+            // 先算成 long long 再夹紧, 避免 float->int 越界转换(UB)
+            const long long iv = (long long)(nv + (nv >= 0.0 ? 0.5 : -0.5));
+            const T tv = (T)ImClamp(iv, (long long)v_min, (long long)v_max);
+            if (tv != *v) { *v = tv; return true; }
+            return false;
+        }
+        else
+        {
+            const T tv = (T)nv;
+            if (tv != *v) { *v = tv; return true; }
+            return false;
+        }
+    };
+
+    if (held && ImGui::IsMouseDown(ImGuiMouseButton_Left) && x1 > x0 && span != 0.0)
+    {
+        const double tg = ImClamp((double)(ImGui::GetMousePos().x - x0) / (double)(x1 - x0), 0.0, 1.0);
+        if (commit(vmin + tg * span))
+            changed = true;
     }
 
-    const float span = (v_max - v_min != 0.0f) ? (v_max - v_min) : 1.0f;
-    const float tg = ImClamp((*v - v_min) / span, 0.0f, 1.0f);
-    const float cx = ImLerp(x0, x1, tg);
+    if (focused)
+    {
+        // 键盘: 左右/上下方向键微调, PageUp/PageDown 大步, Home/End 到两端
+        ImGui::SetKeyOwner(ImGuiKey_LeftArrow, id);
+        ImGui::SetKeyOwner(ImGuiKey_RightArrow, id);
+        ImGui::SetKeyOwner(ImGuiKey_PageUp, id);
+        ImGui::SetKeyOwner(ImGuiKey_PageDown, id);
+        ImGui::SetKeyOwner(ImGuiKey_Home, id);
+        ImGui::SetKeyOwner(ImGuiKey_End, id);
+        double step = span / 100.0;
+        if constexpr (std::is_integral<T>::value)
+            step = ImMax(1.0, (double)(long long)(step + 0.5));
+        if (span != 0.0)
+        {
+            double nv = (double)*v;
+            if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, true))  nv -= step;
+            if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, true)) nv += step;
+            if (ImGui::IsKeyPressed(ImGuiKey_PageDown, true))   nv -= step * 10.0;
+            if (ImGui::IsKeyPressed(ImGuiKey_PageUp, true))     nv += step * 10.0;
+            if (ImGui::IsKeyPressed(ImGuiKey_Home, false))      nv = vmin;
+            if (ImGui::IsKeyPressed(ImGuiKey_End, false))       nv = vmax;
+            if (commit(nv))
+                changed = true;
+        }
+    }
+
+    const float tg_thumb = (span != 0.0) ? (float)ImClamp(((double)*v - vmin) / span, 0.0, 1.0) : 0.0f;
+    const float cx = ImLerp(x0, x1, tg_thumb);
     const float ah = EaseAnim(Mix2(id, 1), hovered ? 1.0f : 0.0f);
     const float ap = EaseAnim(Mix2(id, 2), held ? 1.0f : 0.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -62,7 +133,6 @@ static bool SliderCore(const char* label, float* v, float v_min, float v_max, co
     dl->AddCircleFilled(ImVec2(cx, cy), r - ring_t * 0.5f, U32(g_palette.TextOnAccent));
     dl->AddCircle(ImVec2(cx, cy), r - ring_t * 0.5f, U32(ring_col), 0, ring_t);
 
-    DrawFocusRing(ImRect(p, m), r);
     return changed;
 }
 
@@ -70,18 +140,14 @@ bool SliderFloat(const char* label, float* v, float v_min, float v_max, const ch
 {
     char buf[64];
     ImFormatString(buf, IM_COUNTOF(buf), fmt, *v);
-    return SliderCore(label, v, v_min, v_max, buf);
+    return SliderCore<float>(label, v, v_min, v_max, fmt, buf);
 }
 
 bool SliderInt(const char* label, int* v, int v_min, int v_max, const char* fmt)
 {
-    float fv = (float)*v;
     char buf[64];
     ImFormatString(buf, IM_COUNTOF(buf), fmt, *v);
-    SliderCore(label, &fv, (float)v_min, (float)v_max, buf);
-    const int iv = ImClamp((int)(fv + (fv >= 0.0f ? 0.5f : -0.5f)), v_min, v_max);
-    if (iv != *v) { *v = iv; return true; }
-    return false;
+    return SliderCore<int>(label, v, v_min, v_max, fmt, buf);
 }
 
 } // namespace Fluent

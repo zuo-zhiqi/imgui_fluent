@@ -15,20 +15,27 @@ bool KeyBinder(const char* label, ImGuiKeyChord* chord)
     const float h = Sc(g_metrics.ControlHeight);
     const float w = ImMax(ImGui::CalcItemWidth(), Sc(160.0f));
 
-    ImGui::InvisibleButton(id_buf, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
+    const bool pressed = ImGui::InvisibleButton(id_buf, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
     const ImGuiID id = ImGui::GetID(id_buf);
     ImGuiStorage* st = ImGui::GetStateStorage();
     const ImGuiID listen_key = id + 1;
     bool listening = st->GetBool(listen_key, false);
     bool changed = false;
 
-    if (ImGui::IsItemClicked())
+    // 点别处立即取消监听(不能等到下一次按键, 否则会把别的输入框里的按键抢走)
+    if (listening && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsItemHovered())
+        listening = false;
+    if (pressed)
     {
         listening = !listening;
-        st->SetBool(listen_key, listening);
     }
-
-    if (listening)
+    else if (listening)
+    {
+        // 窗口失焦/切到后台时也取消, 避免离开当前页面后仍截获按键
+        if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+            listening = false;
+    }
+    if (listening && !pressed)
     {
         const ImGuiIO& io = ImGui::GetIO();
         if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
@@ -64,12 +71,11 @@ bool KeyBinder(const char* label, ImGuiKeyChord* chord)
                 break;
             }
         }
-        st->SetBool(listen_key, listening);
     }
+    st->SetBool(listen_key, listening);
 
     const ImGuiID anim_id = ImGui::GetID(id_buf);
     const float ah = EaseAnim(Mix2(anim_id, 1), ImGui::IsItemHovered() ? 1.0f : 0.0f);
-    const bool focused = ImGui::IsItemFocused();
     const ImRect r(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     const float rounding = Sc(g_metrics.CornerRadius);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -90,8 +96,6 @@ bool KeyBinder(const char* label, ImGuiKeyChord* chord)
                              r.GetCenter().y - tsz.y * 0.5f), text);
     ImGui::PopStyleColor();
 
-    if (focused)
-        DrawFocusRing(r, rounding);
     return changed;
 }
 

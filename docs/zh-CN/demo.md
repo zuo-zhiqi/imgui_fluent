@@ -195,7 +195,7 @@ powershell -File tools/interaction_smoke.ps1 -OutDir .\smoke
 ## 6. 单元测试
 
 跟演示程序无关的另一套东西: `tests/fluent_tests.cpp` 只建 ImGui 上下文, 不接渲染后端,
-靠 `NewFrame()/Render()` 驱动全部控件, 447 项断言, 无需窗口与 GPU。
+靠 `NewFrame()/Render()` 驱动全部控件, 549 项断言, 无需窗口与 GPU。
 
 ```powershell
 cmake -S . -B build -G "MinGW Makefiles" -DFLUENT_BUILD_TESTS=ON

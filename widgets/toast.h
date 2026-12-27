@@ -36,6 +36,9 @@ public:
 
     ImVector<ToastEntry> Items;
     int max_visible = 4;
+    ImGuiContext* ctx = nullptr;   // 队列所属的 ImGui 上下文; 上下文切换时自动清空
+
+    IMGUI_API void SyncContext();
 };
 
 // 全局实例(与库其余部分一致: 单 ImGui context 用法, 无隐式写盘)。

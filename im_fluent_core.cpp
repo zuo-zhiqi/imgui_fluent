@@ -1,10 +1,14 @@
 // im_fluent_core.cpp - 全局状态、共享辅助实现、主题安装、字体加载
 #include "im_fluent_internal.h"
+#include <stdlib.h>
+#include <string.h>
 
 namespace Fluent {
 
 Palette g_palette;
 Metrics g_metrics;
+
+static bool s_theme_dark = true;
 
 namespace Detail {
 
@@ -39,6 +43,55 @@ ImGuiID Mix2(ImGuiID a, ImGuiID b) { const ImGuiID arr[2] = { a, b }; return ImH
 // 每条动画通道(某个控件的某个状态量)占一项。原先这些值挂在 ImGui::GetStateStorage()
 // 上: 那里只增不减, 窗口活多久就涨多久, 而且每条通道要占两个存储项(值 + 时间戳)。
 // 现在由本表统一持有: 条目数有硬上限, 空闲通道按时间回收, 内存因此有界。
+// 查表走开放寻址哈希(键 -> Slots 下标), 避免每次 EaseAnim 都线性扫最多 512 项。
+static ImU32 AnimBucketIndex(ImGuiID key)
+{
+    // 32 位整数混合(finalizer), 避免 ImGuiID 高位相近的键在取模后聚成一簇
+    ImU32 h = (ImU32)key;
+    h ^= h >> 16;
+    h *= 0x7feb352dU;
+    h ^= h >> 15;
+    h *= 0x846ca68bU;
+    h ^= h >> 16;
+    return h & (ImU32)(AnimationStore::kBucketCount - 1);
+}
+
+void AnimationStore::Reset()
+{
+    Slots.resize(0);
+    Buckets.resize(0);
+    next_prune = 0.0f;
+}
+
+void AnimationStore::RebuildBuckets()
+{
+    Buckets.resize(kBucketCount);
+    for (int i = 0; i < kBucketCount; ++i)
+        Buckets[i] = -1;
+    for (int i = 0; i < Slots.Size; ++i)
+    {
+        int b = (int)AnimBucketIndex(Slots[i].Key);
+        while (Buckets[b] != -1)
+            b = (b + 1) & (kBucketCount - 1);
+        Buckets[b] = i;
+    }
+}
+
+int AnimationStore::FindSlot(ImGuiID key) const
+{
+    if (Buckets.Size != kBucketCount)
+        return -1;
+    int b = (int)AnimBucketIndex(key);
+    while (Buckets[b] != -1)
+    {
+        const int idx = Buckets[b];
+        if (Slots[idx].Key == key)
+            return idx;
+        b = (b + 1) & (kBucketCount - 1);
+    }
+    return -1;
+}
+
 float AnimationStore::Ease(ImGuiID key, float target, float rate, float now)
 {
     // 换了 ImGui 上下文, 旧键全部作废(GetID 派生自上下文内的窗口与 ID 栈)。
@@ -48,52 +101,73 @@ float AnimationStore::Ease(ImGuiID key, float target, float rate, float now)
     if (ctx != ImGui::GetCurrentContext() || now < last_now)
     {
         ctx = ImGui::GetCurrentContext();
-        Slots.resize(0);
-        next_prune = 0.0f;
+        Reset();
     }
     last_now = now;
 
-    AnimSlot* slot = nullptr;
-    for (AnimSlot& e : Slots)
-        if (e.Key == key) { slot = &e; break; }
-
-    if (slot == nullptr)
+    const int idx = FindSlot(key);
+    if (idx < 0)
     {
-        if (Slots.size() >= kMaxSlots)
+        if (Slots.Size >= kMaxSlots)
         {
             Prune(now);
-            if (Slots.size() >= kMaxSlots)
+            if (Slots.Size >= kMaxSlots)
             {
                 // 剪完仍满: 淘汰最久没被刷新的一条, 保证表不会继续长大
                 int oldest = 0;
-                for (int n = 1; n < Slots.size(); ++n)
+                for (int n = 1; n < Slots.Size; ++n)
                     if (Slots[n].Last < Slots[oldest].Last)
                         oldest = n;
                 Slots.erase(&Slots[oldest]);
+                RebuildBuckets();
             }
         }
         AnimSlot e; e.Key = key; e.Value = target; e.Last = now;
         Slots.push_back(e);
+        if (Buckets.Size != kBucketCount)
+        {
+            RebuildBuckets();
+        }
+        else
+        {
+            int b = (int)AnimBucketIndex(key);
+            while (Buckets[b] != -1)
+                b = (b + 1) & (kBucketCount - 1);
+            Buckets[b] = Slots.Size - 1;
+        }
         return target; // 新通道没有历史, 直接落在目标上(与旧实现一致, 避免开机时全场淡入)
     }
 
-    const float dt = ImMax(now - slot->Last, 0.0f);
-    slot->Last = now;
-    slot->Value += (target - slot->Value) * (1.0f - expf(-dt * rate));
-    if (fabsf(target - slot->Value) < 0.004f)
-        slot->Value = target;
+    AnimSlot& slot = Slots[idx];
+    const float dt = ImMax(now - slot.Last, 0.0f);
+    slot.Last = now;
+    slot.Value += (target - slot.Value) * (1.0f - expf(-dt * rate));
+    if (fabsf(target - slot.Value) < 0.004f)
+        slot.Value = target;
 
     if (now >= next_prune)
         Prune(now);
-    return slot->Value;
+    return slot.Value;
 }
 
 void AnimationStore::Prune(float now)
 {
     next_prune = now + kPruneInterval;
-    for (int n = Slots.size() - 1; n >= 0; --n)
-        if (now - Slots[n].Last > kIdleExpire)
-            Slots.erase(&Slots[n]);
+    int w = 0;
+    for (int i = 0; i < Slots.Size; ++i)
+    {
+        if (now - Slots[i].Last <= kIdleExpire)
+        {
+            if (w != i)
+                Slots[w] = Slots[i];
+            w++;
+        }
+    }
+    if (w != Slots.Size)
+    {
+        Slots.resize(w);
+        RebuildBuckets();
+    }
 }
 
 AnimationStore g_anims;
@@ -109,6 +183,43 @@ void EncodeUtf8(ImWchar c, char* out) // out 至少 4 字节
     if (c < 0x80) { out[0] = (char)c; out[1] = 0; }
     else if (c < 0x800) { out[0] = (char)(0xC0 | (c >> 6)); out[1] = (char)(0x80 | (c & 0x3F)); out[2] = 0; }
     else { out[0] = (char)(0xE0 | (c >> 12)); out[1] = (char)(0x80 | ((c >> 6) & 0x3F)); out[2] = (char)(0x80 | (c & 0x3F)); out[3] = 0; }
+}
+
+void Utf8Truncate(char* s)
+{
+    if (s == nullptr)
+        return;
+    char* w = s;
+    const char* p = s;
+    while (*p != '\0')
+    {
+        const unsigned char c = (unsigned char)*p;
+        int len = 1;
+        if (c >= 0x80)
+        {
+            if ((c & 0xE0) == 0xC0) len = 2;
+            else if ((c & 0xF0) == 0xE0) len = 3;
+            else if ((c & 0xF8) == 0xF0) len = 4;
+            else len = 0; // 非法首字节(续字节/超长编码), 丢弃
+        }
+        bool ok = len > 0;
+        for (int i = 1; ok && i < len; ++i)
+        {
+            const unsigned char cc = (unsigned char)p[i];
+            if (cc == '\0' || (cc & 0xC0) != 0x80)
+                ok = false;
+        }
+        if (!ok)
+        {
+            p++;
+            continue;
+        }
+        if (w != p)
+            memmove(w, p, len);
+        w += len;
+        p += len;
+    }
+    *w = '\0';
 }
 
 // 控件通用：底部加粗描边(WinUI 按钮的标志性细节)
@@ -138,22 +249,42 @@ void PreLabel(const char* label)
 {
     if (label && label[0] != '\0')
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, g_palette.TextPrimary);
-        ImGui::TextUnformatted(label);
-        ImGui::PopStyleColor();
+        // 按 ImGui 惯例, "##" 之后是只参与 ID 的隐藏部分, 不能画到界面上
+        const char* end = ImGui::FindRenderedTextEnd(label);
+        if (end > label)
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, g_palette.TextPrimary);
+            ImGui::TextUnformatted(label, end);
+            ImGui::PopStyleColor();
+        }
     }
 }
 
 } // namespace Detail
 
 int  AnimationStateCount() { return Detail::g_anims.Slots.size(); }
-void ResetAnimationStates() { Detail::g_anims.Slots.resize(0); Detail::g_anims.next_prune = 0.0f; }
+void ResetAnimationStates() { Detail::g_anims.Reset(); }
 
 // ================================================================ 主题 ====
 
 void ApplyTheme(bool dark)
 {
     using namespace Detail;
+    // 上下文销毁后重建时地址可能复用(光比指针靠不住), 用"是否属于当前字体图集"判定旧字体指针是否还有效
+    {
+        ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+        auto alive = [atlas](ImFont* f) -> bool {
+            if (f == nullptr || atlas == nullptr)
+                return false;
+            for (int i = 0; i < atlas->Fonts.Size; ++i)
+                if (atlas->Fonts[i] == f)
+                    return true;
+            return false;
+        };
+        if (!alive(g_font_regular))   g_font_regular = nullptr;
+        if (!alive(g_font_semibold))  g_font_semibold = nullptr;
+        if (!alive(g_icon_font))      g_icon_font = nullptr;
+    }
     ImGuiStyle& style = ImGui::GetStyle();
     Palette& pal = g_palette;
     const ImVec4 white(1, 1, 1, 1), black(0, 0, 0, 1);
@@ -220,6 +351,7 @@ void ApplyTheme(bool dark)
         pal.Error   = ImVec4(0xC4 / 255.0f, 0x2B / 255.0f, 0x1C / 255.0f, 1.0f);
         pal.Info    = WithAlpha(black, 0.60f);
     }
+    s_theme_dark = dark;
 
     // ---- ImGuiStyle 度量 ----
     style.WindowRounding     = 8.0f;
@@ -243,6 +375,17 @@ void ApplyTheme(bool dark)
     style.GrabMinSize        = 12.0f;
     style.WindowTitleAlign   = ImVec2(0.0f, 0.5f);
     style.ButtonTextAlign    = ImVec2(0.5f, 0.5f);
+
+    SyncStyleFromPalette();
+}
+
+void SyncStyleFromPalette()
+{
+    using namespace Detail;
+    ImGuiStyle& style = ImGui::GetStyle();
+    Palette& pal = g_palette;
+    const ImVec4 white(1, 1, 1, 1), black(0, 0, 0, 1);
+    const bool dark = s_theme_dark;
 
     // ---- 让原生控件也吃到 Fluent 配色 ----
     const ImVec4 window_bg = dark ? ImVec4(0.125f, 0.125f, 0.125f, 1.0f) : ImVec4(0.949f, 0.949f, 0.949f, 1.0f);
@@ -318,16 +461,129 @@ void ApplyTheme(bool dark)
 
 // ================================================================ 字体 ====
 
-bool LoadFonts(float base_size, bool with_cjk)
+namespace {
+
+bool FontFileReadable(const char* path)
+{
+    if (path == nullptr || path[0] == '\0')
+        return false;
+    ImFileHandle f = ImFileOpen(path, "rb");
+    if (!f)
+        return false;
+    ImFileClose(f);
+    return true;
+}
+
+const char* FirstReadable(const char* const* candidates, int count)
+{
+    for (int i = 0; i < count; ++i)
+        if (FontFileReadable(candidates[i]))
+            return candidates[i];
+    return nullptr;
+}
+
+const char* EnvOrCandidates(const char* env_name, const char* const* candidates, int count)
+{
+    const char* env = getenv(env_name);
+    return FontFileReadable(env) ? env : FirstReadable(candidates, count);
+}
+
+const char* AutoTextFont()
+{
+#if defined(_WIN32)
+    static const char* const kCandidates[] = {
+        "C:/Windows/Fonts/segoevls.ttf",   // Segoe UI Variable(部分 Win11 发行名)
+        "C:/Windows/Fonts/segoeui.ttf",    // Segoe UI(Win10/11)
+        "C:/Windows/Fonts/arial.ttf",
+    };
+#elif defined(__APPLE__)
+    static const char* const kCandidates[] = {
+        "/System/Library/Fonts/SFNS.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/Library/Fonts/Arial.ttf",
+    };
+#else
+    static const char* const kCandidates[] = {
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSans-Regular.otf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+    };
+#endif
+    return EnvOrCandidates("FLUENT_FONT", kCandidates, IM_COUNTOF(kCandidates));
+}
+
+const char* AutoBoldFont()
+{
+#if defined(_WIN32)
+    static const char* const kCandidates[] = { "C:/Windows/Fonts/segoeuib.ttf" };
+#elif defined(__APPLE__)
+    static const char* const kCandidates[] = {
+        "/System/Library/Fonts/Helvetica.ttc",
+    };
+#else
+    static const char* const kCandidates[] = {
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    };
+#endif
+    return EnvOrCandidates("FLUENT_FONT_BOLD", kCandidates, IM_COUNTOF(kCandidates));
+}
+
+const char* AutoCjkFont()
+{
+#if defined(_WIN32)
+    static const char* const kCandidates[] = { "C:/Windows/Fonts/msyh.ttc" };
+#elif defined(__APPLE__)
+    static const char* const kCandidates[] = {
+        "/System/Library/Fonts/PingFang.ttc",
+        "/System/Library/Fonts/STHeiti Light.ttc",
+    };
+#else
+    static const char* const kCandidates[] = {
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "/usr/share/fonts/truetype/arphic/uming.ttc",
+        "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    };
+#endif
+    return EnvOrCandidates("FLUENT_FONT_CJK", kCandidates, IM_COUNTOF(kCandidates));
+}
+
+const char* AutoIconFont()
+{
+#if defined(_WIN32)
+    static const char* const kCandidates[] = {
+        "C:/Windows/Fonts/SegoeIcons.ttf", // Segoe Fluent Icons(Win11)
+        "C:/Windows/Fonts/segmdl2.ttf",    // Segoe MDL2 Assets(Win10)
+    };
+    return EnvOrCandidates("FLUENT_FONT_ICONS", kCandidates, IM_COUNTOF(kCandidates));
+#else
+    const char* env = getenv("FLUENT_FONT_ICONS");
+    return FontFileReadable(env) ? env : nullptr;
+#endif
+}
+
+} // namespace
+
+bool LoadFonts(const FontConfig& cfg)
 {
     using namespace Detail;
+    const float base_size = cfg.base_size > 0.0f ? cfg.base_size : 16.0f;
     // AddFontFromFileTTF 对缺失文件会直接 assert，因此先探测存在性
-    auto try_add = [](ImFontAtlas* atlas, const char* path, const ImFontConfig* cfg, const ImWchar* ranges) -> ImFont* {
-        ImFileHandle f = ImFileOpen(path, "rb");
-        if (!f)
+    auto try_add = [base_size](ImFontAtlas* atlas, const char* path, const ImFontConfig* font_cfg,
+                               const ImWchar* ranges) -> ImFont* {
+        if (!FontFileReadable(path))
             return nullptr;
-        ImFileClose(f);
-        return atlas->AddFontFromFileTTF(path, 0.0f, cfg, ranges);
+        // 必须显式给字号: 传 0 时 ImFontConfig 的 SizePixels 默认是 0(不是 FontSizeBase),
+        // 旧版无纹理更新能力的后端在 Build() 时会断言 font_size > 0。
+        return atlas->AddFontFromFileTTF(path, base_size, font_cfg, ranges);
     };
 
     ImGuiIO& io = ImGui::GetIO();
@@ -336,44 +592,52 @@ bool LoadFonts(float base_size, bool with_cjk)
     g_font_base = base_size;
     ImFontAtlas* atlas = io.Fonts;
 
-    static const char* kTextCandidates[] = {
-        "C:/Windows/Fonts/segoevls.ttf",   // Segoe UI Variable(部分 Win11 发行名)
-        "C:/Windows/Fonts/segoeui.ttf",    // Segoe UI(Win10/11)
-        "C:/Windows/Fonts/arial.ttf",
-    };
-    ImFont* main_font = nullptr;
-    for (const char* path : kTextCandidates)
-        if ((main_font = try_add(atlas, path, nullptr, nullptr)) != nullptr)
-            break;
+    const char* text_path = FontFileReadable(cfg.text) ? cfg.text : AutoTextFont();
+    const char* bold_path = FontFileReadable(cfg.text_bold) ? cfg.text_bold : AutoBoldFont();
+    const char* cjk_path = cfg.with_cjk ? (FontFileReadable(cfg.cjk) ? cfg.cjk : AutoCjkFont()) : nullptr;
+    const char* icon_path = FontFileReadable(cfg.icons) ? cfg.icons : AutoIconFont();
+    const ImWchar* cjk_ranges = cfg.with_cjk ? atlas->GetGlyphRangesChineseFull() : nullptr;
+
+    ImFont* main_font = try_add(atlas, text_path, nullptr, nullptr);
+    bool main_is_cjk = false;
+    if (main_font == nullptr && cjk_path != nullptr)
+    {
+        // 没有拉丁字体可用时, 直接把中文字体当主字体(仍比退化回内置点阵字体好看)
+        main_font = try_add(atlas, cjk_path, nullptr, cjk_ranges);
+        main_is_cjk = main_font != nullptr;
+    }
+    // 先记下主字体, 再以 MergeMode 往它(上一个加入的字体)里补中文字形
+    if (main_font != nullptr && cfg.with_cjk && cjk_path != nullptr && !main_is_cjk)
+    {
+        ImFontConfig merge_cfg;
+        merge_cfg.MergeMode = true; // 合并进上一个加载的字体，仅补齐中文字形
+        try_add(atlas, cjk_path, &merge_cfg, cjk_ranges);
+    }
     g_font_regular = main_font;
 
-    const ImWchar* cjk_ranges = with_cjk ? atlas->GetGlyphRangesChineseFull() : nullptr;
-    const char* kCjkPath = "C:/Windows/Fonts/msyh.ttc";
-    if (with_cjk && main_font)
+    ImFont* bold_font = try_add(atlas, bold_path, nullptr, nullptr);
+    if (bold_font != nullptr && cfg.with_cjk && cjk_path != nullptr && bold_path != nullptr)
     {
-        ImFontConfig cfg;
-        cfg.MergeMode = true; // 合并进上一个加载的字体，仅补齐中文字形
-        try_add(atlas, kCjkPath, &cfg, cjk_ranges);
+        ImFontConfig merge_cfg;
+        merge_cfg.MergeMode = true;
+        try_add(atlas, cjk_path, &merge_cfg, cjk_ranges);
     }
+    g_font_semibold = bold_font;
 
-    g_font_semibold = try_add(atlas, "C:/Windows/Fonts/segoeuib.ttf", nullptr, nullptr);
-    if (g_font_semibold && with_cjk)
-    {
-        ImFontConfig cfg;
-        cfg.MergeMode = true;
-        try_add(atlas, kCjkPath, &cfg, cjk_ranges);
-    }
-
-    static const char* kIconCandidates[] = {
-        "C:/Windows/Fonts/SegoeIcons.ttf", // Segoe Fluent Icons(Win11)
-        "C:/Windows/Fonts/segmdl2.ttf",    // Segoe MDL2 Assets(Win10)
-    };
     static const ImWchar icon_ranges[] = { 0xE600, 0xEFFF, 0 };
-    for (const char* path : kIconCandidates)
-        if ((g_icon_font = try_add(atlas, path, nullptr, icon_ranges)) != nullptr)
-            break;
+    g_icon_font = try_add(atlas, icon_path, nullptr, icon_ranges);
 
+    if (main_font != nullptr)
+        io.FontDefault = main_font;
     return main_font != nullptr;
+}
+
+bool LoadFonts(float base_size, bool with_cjk)
+{
+    FontConfig cfg;
+    cfg.with_cjk = with_cjk;
+    cfg.base_size = base_size;
+    return LoadFonts(cfg);
 }
 
 ImFont* GetIconFont() { return Detail::g_icon_font; }

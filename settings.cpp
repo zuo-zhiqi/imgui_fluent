@@ -237,6 +237,9 @@ bool Settings::Parse(const char* json)
     p = SkipWs(p + 1, end);
     if (p < end && *p == '}')
     {
+        p = SkipWs(p + 1, end);
+        if (p != end)
+            return false;
         Entries.clear();
         dirty = false;
         return true;
@@ -271,15 +274,32 @@ bool Settings::Parse(const char* json)
         {
             const char* num = p;
             bool is_float = false;
-            if (p < end && (*p == '-' || *p == '+'))
+            if (p < end && *p == '-')
                 p++;
-            while (p < end && ((*p >= '0' && *p <= '9') || *p == '.' || *p == 'e' || *p == 'E' || *p == '-' || *p == '+'))
+            if (p >= end || *p < '0' || *p > '9') { ok = false; break; }
+            if (*p == '0')
+                p++;                                   // JSON 不允许前导 0 (如 01)
+            else
+                while (p < end && *p >= '0' && *p <= '9')
+                    p++;
+            if (p < end && *p == '.')
             {
-                if (*p == '.' || *p == 'e' || *p == 'E')
-                    is_float = true;
+                is_float = true;
                 p++;
+                if (p >= end || *p < '0' || *p > '9') { ok = false; break; }
+                while (p < end && *p >= '0' && *p <= '9')
+                    p++;
             }
-            if (p == num) { ok = false; break; }
+            if (p < end && (*p == 'e' || *p == 'E'))
+            {
+                is_float = true;
+                p++;
+                if (p < end && (*p == '+' || *p == '-'))
+                    p++;
+                if (p >= end || *p < '0' || *p > '9') { ok = false; break; }
+                while (p < end && *p >= '0' && *p <= '9')
+                    p++;
+            }
             char tmp[48];
             const size_t n = (size_t)(p - num);
             if (n >= IM_COUNTOF(tmp)) { ok = false; break; }
@@ -289,12 +309,22 @@ bool Settings::Parse(const char* json)
             else          { e.type = Type_Int;   e.i = (long long)strtoll(tmp, NULL, 10); }
         }
         if (e.type == Type_None) { ok = false; break; }
+        bool duplicate = false;
+        for (int i = 0; i < parsed.Size; ++i)
+            if (strcmp(parsed[i].key, e.key) == 0) { duplicate = true; break; }
+        if (duplicate) { ok = false; break; }
         parsed.push_back(e);
 
         p = SkipWs(p, end);
         if (p < end && *p == ',') { p = SkipWs(p + 1, end); continue; }
-        if (p < end && *p == '}') break;
+        if (p < end && *p == '}') { p++; break; }
         ok = false;
+    }
+    if (ok)
+    {
+        p = SkipWs(p, end);
+        if (p != end)
+            ok = false;                                // 对象后面的尾随内容也算坏输入
     }
     if (!ok)
     {
@@ -377,7 +407,8 @@ int Settings::ToJson(char* buf, size_t buf_size) const
     {
         const Entry& e = Entries[i];
         const char* sep = (i + 1 < Entries.Size) ? "," : "";
-        char key[sizeof(e.key) * 2 + 2];
+        // 每个字节最坏转义成 \uXXXX (6 字节)
+        char key[sizeof(e.key) * 6 + 1];
         EscapeJson(e.key, key, IM_COUNTOF(key));
         switch (e.type)
         {
@@ -386,7 +417,7 @@ int Settings::ToJson(char* buf, size_t buf_size) const
         case Type_Float:  out.Put("  \"%s\": %.17g%s\n", key, e.f, sep); break;
         case Type_String:
         {
-            char val[sizeof(e.s) * 2 + 2];
+            char val[sizeof(e.s) * 6 + 1];
             EscapeJson(e.s, val, IM_COUNTOF(val));
             out.Put("  \"%s\": \"%s\"%s\n", key, val, sep);
             break;

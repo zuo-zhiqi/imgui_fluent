@@ -40,16 +40,21 @@ struct AnimationStore {
     struct AnimSlot { ImGuiID Key; float Value; float Last; };
 
     static constexpr int   kMaxSlots     = 512;   // 一屏所有控件的 hover/press/选中通道之和也用不满
+    static constexpr int   kBucketCount  = 1024;  // 2 的幂, 大于 kMaxSlots 的两倍
     static constexpr float kIdleExpire   = 2.0f;  // 空闲即"这一帧没被画到", 此时值早已收敛, 丢弃无损
     static constexpr float kPruneInterval = 0.5f; // 回收最多每 0.5 秒扫一遍, 不在每帧做
 
     ImVector<AnimSlot> Slots;
+    ImVector<int>      Buckets;   // 开放寻址哈希: 键 -> Slots 下标; 空桶为 -1
     ImGuiContext*      ctx        = nullptr;
     float              next_prune = 0.0f;
     float              last_now   = -1.0f;  // 上次看到的 ImGui 时间, 用于识别时间倒退(= 换了上下文)
 
     float Ease(ImGuiID key, float target, float rate, float now);
     void  Prune(float now);
+    void  Reset();
+    int   FindSlot(ImGuiID key) const;
+    void  RebuildBuckets();
 };
 
 extern AnimationStore g_anims;
@@ -66,6 +71,24 @@ inline float EaseTo(float& v, float target, float rate, float dt)
     return v;
 }
 void   EncodeUtf8(ImWchar c, char* out); // out 至少 4 字节
+
+// 返回 p 指向的 UTF-8 码点的字节数(最多 4, 不会越过 NUL; 非法首字节按 1 字节处理)。
+inline int Utf8CharLen(const char* p)
+{
+    const unsigned char c = (unsigned char)*p;
+    if (c < 0x80) return 1;
+    int len = 1;
+    if ((c & 0xE0) == 0xC0) len = 2;
+    else if ((c & 0xF0) == 0xE0) len = 3;
+    else if ((c & 0xF8) == 0xF0) len = 4;
+    const char* q = p + 1;
+    while (--len > 0 && *q != '\0')
+        q++;
+    return (int)(q - p);
+}
+
+// 原地整理 UTF-8: 去掉末尾不完整的序列并跳过非法字节(ImStrncpy 按字节截断后调用)。
+void Utf8Truncate(char* s);
 
 // 按像素宽度断行(拉丁词 / 单个宽字符 / 空格)。返回行数(至少 0), 行起点写入
 // out_starts(可为 nullptr), 超出 max_out 的行只计数不记录。Toast 与 MessageBar 共用。

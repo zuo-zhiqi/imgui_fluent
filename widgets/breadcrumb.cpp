@@ -31,8 +31,7 @@ void DrawChevron(const ImRect& r)
 bool CrumbButton(const char* text, int slot, bool current, float width)
 {
     ImGui::PushID(slot);
-    ImGui::InvisibleButton("##crumb", ImVec2(width, CrumbHeight()), ImGuiButtonFlags_EnableNav);
-    const bool clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    const bool clicked = ImGui::InvisibleButton("##crumb", ImVec2(width, CrumbHeight()), ImGuiButtonFlags_EnableNav);
     const ImGuiID id = ImGui::GetID("##crumb");
     const float ah = EaseAnim(Mix2(id, 1), ImGui::IsItemHovered() ? 1.0f : 0.0f);
     const float ap = EaseAnim(Mix2(id, 2), ImGui::IsItemActive() ? 1.0f : 0.0f);
@@ -48,7 +47,6 @@ bool CrumbButton(const char* text, int slot, bool current, float width)
                                                  : Mix(g_palette.TextSecondary, g_palette.TextPrimary, ah));
     ImGui::RenderText(ImVec2(r.Min.x + CrumbPadX(), r.GetCenter().y - tsz.y * 0.5f), text, nullptr, true);
     ImGui::PopStyleColor();
-    DrawFocusRing(r, rounding);
     ImGui::PopID();
     return clicked;
 }

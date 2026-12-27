@@ -24,6 +24,8 @@
 - **弹层**: Toast 队列(自动断行、悬停暂停、限流)、八方向贴边的 MessageBar 与
   ContentDialog(模态遮罩、默认按钮吃回车), 都画在主窗口之上。
 - **自绘标题栏**: 纯 ImGui 绘制 + Win32 非客户区接线, 保留系统缩放边框、贴边吸附和 Win11 圆角。
+- **跨平台字体**: `LoadFonts()` 按平台探测系统字体(Windows Segoe/微软雅黑, Linux Noto/文泉驿,
+  macOS 系统字体), 也可用 `FontConfig` 或环境变量指定; `SyncStyleFromPalette()` 让自定义配色同步到原生控件。
 - **JSON 设置持久化**: 扁平标量 JSON, 解析全有或全无, 保存自动建目录。
 - **只依赖 Dear ImGui**, 没有第二份第三方库。
 
@@ -60,7 +62,7 @@ FetchContent 拉取 `v1.93.0-docking` → 报错。只需要 `#include "im_fluen
 # 在仓库根目录执行
 cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_TESTS=ON -DFLUENT_BUILD_DEMO=ON
 cmake --build build -j 8
-ctest --test-dir build --output-on-failure      # 447 项断言, 无需窗口/GPU
+ctest --test-dir build --output-on-failure      # 549 项断言, 无需窗口/GPU
 build/im_fluent_demo/im_fluent_demo.exe         # Win32 + DX11 演示程序
 
 # 视觉回归(真截图、真像素, 不抢焦点不动光标)

@@ -11,7 +11,10 @@ bool BeginTabBar(const char* str_id, ImGuiTabBarFlags flags)
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(Sc(12.0f), Sc(7.0f)));
     ImGui::PushStyleVar(ImGuiStyleVar_TabBarOverlineSize, ImMax(2.0f, Sc(3.0f)));
     ImGui::PushStyleVar(ImGuiStyleVar_TabBorderSize, 0.0f);
-    return ImGui::BeginTabBar(str_id, flags);
+    const bool open = ImGui::BeginTabBar(str_id, flags);
+    if (!open)
+        ImGui::PopStyleVar(3); // ImGui 约定: 返回 false 时调用方不会调 EndTabBar
+    return open;
 }
 
 void EndTabBar()

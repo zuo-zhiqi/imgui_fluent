@@ -87,10 +87,14 @@ bool BuildColorDragLayout(const char* id_buf, const float* col, ImGuiColorEditFl
         const float w = ImMax(next_split - prev_split, 1.0f);
         out.rects[n] = ImRect(ImVec2(x, pos.y), ImVec2(x + w, pos.y + square_sz));
         out.ids[n] = ImHashStr(comp_ids[n], 0, group_id);
-        const char* fmt = out.float_values ? fmt_table_float[fmt_idx][n] : fmt_table_int[fmt_idx][n];
-        FormatNumericText(out.texts[n], sizeof(out.texts[n]),
-                          out.float_values ? ImGuiDataType_Float : ImGuiDataType_S32,
-                          out.float_values ? (const void*)&f[n] : (const void*)&iv[n], fmt);
+        // 空闲时不跑数值格式化(每帧 4 次 sprintf 没必要), 只有真正激活的那个分量才生成文本
+        if (ImGui::TempInputIsActive(out.ids[n]) || EditableFieldActivating(out.ids[n], out.rects[n]))
+        {
+            const char* fmt = out.float_values ? fmt_table_float[fmt_idx][n] : fmt_table_int[fmt_idx][n];
+            FormatNumericText(out.texts[n], sizeof(out.texts[n]),
+                              out.float_values ? ImGuiDataType_Float : ImGuiDataType_S32,
+                              out.float_values ? (const void*)&f[n] : (const void*)&iv[n], fmt);
+        }
         prev_split = next_split;
     }
     return true;

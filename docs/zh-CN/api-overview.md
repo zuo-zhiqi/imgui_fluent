@@ -24,7 +24,9 @@
 
 ```cpp
 IMGUI_API void ApplyTheme(bool dark);
+IMGUI_API void SyncStyleFromPalette();
 IMGUI_API bool LoadFonts(float base_size = 16.0f, bool with_cjk = true);
+IMGUI_API bool LoadFonts(const FontConfig& cfg);
 IMGUI_API ImFont* GetIconFont();          // 可能为 nullptr
 
 extern IMGUI_API Palette g_palette;       // 27 个 WinUI 色彩令牌
@@ -34,7 +36,9 @@ extern IMGUI_API Metrics g_metrics;       // 14 个 WinUI 度量
 | 接口 | 说明 |
 | --- | --- |
 | `ApplyTheme(dark)` | 安装 WinUI 3 主题。同时改写 `ImGuiStyle`(圆角/留白/边框/配色)与 `g_palette`, 所以原生 ImGui 控件也变成 Fluent 观感。要在 `ImGui::StyleColorsDark/Light()` 之后调。 |
-| `LoadFonts(base_size, with_cjk)` | 加载 Segoe UI Variable Text / Segoe UI 作基础字体并把 `style.FontSizeBase` 设为 `base_size`; `with_cjk` 时合并微软雅黑; 图标字体(Segoe Fluent Icons → MDL2 Assets)成功则供 `IconButton`、树形箭头、NumberBox 按钮使用。字体缺失返回 `false`, 不 assert。 |
+| `SyncStyleFromPalette()` | 把当前 `g_palette` 重新派生同步到 `ImGuiStyle.Colors`。改完 palette 后调用即可, 不会覆盖 palette, 也会保留最近一次 `ApplyTheme(dark)` 的明暗基调。 |
+| `LoadFonts(base_size, with_cjk)` | 按平台自动探测基础/半粗/中文/图标字体(Windows Segoe UI + 微软雅黑 + Segoe Fluent Icons; Linux DejaVu/Noto + Noto CJK/文泉驿; macOS 系统字体), 把 `style.FontSizeBase` 设为 `base_size`; 成功加载的图标字体供 `IconButton`、树形箭头、NumberBox 按钮使用。字体缺失返回 `false`, 不 assert。 |
+| `LoadFonts(const FontConfig&)` | 显式指定 `text` / `text_bold` / `cjk` / `icons` 路径、`with_cjk`、`base_size`; 路径为空时仍自动探测。也可用环境变量 `FLUENT_FONT` / `FLUENT_FONT_BOLD` / `FLUENT_FONT_CJK` / `FLUENT_FONT_ICONS` 覆盖默认候选。 |
 | `g_palette` | 未做 alpha 合成的源色(`TextPrimary`…`Info`), 控件在悬停/按压动画里混合它们。可以直接读来画自定义内容。 |
 | `g_metrics` | 逻辑像素度量: `ControlHeight=32`、`CornerRadius=4`、`OverlayCornerRadius=8`、`CheckSize=20`、`SwitchW/H=40/20`、`ToastWidth=360`、`DialogWidth=420` 等。改这里即可整体调整控件比例(改完要重画一帧)。 |
 
@@ -403,8 +407,8 @@ class Settings {
 };
 ```
 
-- 读写标准 JSON 文本, 外部工具同样能编辑; 但只支持"一个对象、值都是标量", 遇到嵌套对象/数组
-  `Parse()` **整份失败**(all-or-nothing, 不猜语义)。
+- 读写标准 JSON 文本, 外部工具同样能编辑; 但只支持"一个对象、值都是标量", 遇到嵌套对象/数组、
+  重复键、非法数字或尾随内容 `Parse()` **整份失败**(all-or-nothing, 不猜语义)。
 - 容量: 键 63 字节, 字符串值 159 字节。`Set` 超长截断, `Parse` 超长整份失败。
 - `DefaultPath` 只拼字符串不建目录(Win: `%APPDATA%\<app>\<file>`; 其它: `$XDG_CONFIG_HOME` 或 `~/.config`);
   拿不到配置目录时返回 0。`Save` 内部会逐级建目录。

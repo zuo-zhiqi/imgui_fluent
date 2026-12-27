@@ -70,7 +70,8 @@ void LCDNumber(const char* label, double value, int digits, int decimals, float 
 
     digits = ImClamp(digits, 1, 16);
     decimals = ImClamp(decimals, 0, digits);
-    const int capacity = digits + (decimals > 0 ? 1 : 0) + 1; // +1 给负号
+    // 整数位 + (小数点 + 小数位) + 负号; 负号只在值确实为负时占位
+    const int base_capacity = digits + (decimals > 0 ? decimals + 1 : 0);
 
     char text[64];
     int n = snprintf(text, sizeof(text), "%.*f", decimals, value);
@@ -80,6 +81,7 @@ void LCDNumber(const char* label, double value, int digits, int decimals, float 
         text[0] = '\0';
         n = 0;
     }
+    const int capacity = base_capacity + (n > 0 && text[0] == '-' ? 1 : 0);
     if (n > capacity)
     {
         overflow = true;

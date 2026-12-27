@@ -19,11 +19,9 @@ void PopText() { ImGui::PopFont(); }
 
 static void ColoredTextV(TextVariant variant, const ImVec4& col, const char* fmt, va_list args)
 {
-    char buf[512];
-    ImFormatStringV(buf, IM_COUNTOF(buf), fmt, args);
     PushText(variant);
     ImGui::PushStyleColor(ImGuiCol_Text, col);
-    ImGui::TextUnformatted(buf);
+    ImGui::TextV(fmt, args); // 用 ImGui 自己的临时缓冲, 不再受 512 字节固定上限影响
     ImGui::PopStyleColor();
     PopText();
 }

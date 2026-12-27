@@ -18,8 +18,7 @@ static bool ButtonCore(const char* id_label, const char* disp, const char* disp_
     if (size_arg.x != 0.0f) size.x = ImGui::CalcItemSize(size_arg, 10.0f, 10.0f).x;
     if (size_arg.y != 0.0f) size.y = size_arg.y;
 
-    ImGui::InvisibleButton(id_label, size, ImGuiButtonFlags_EnableNav);
-    const bool clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    const bool clicked = ImGui::InvisibleButton(id_label, size, ImGuiButtonFlags_EnableNav);
     if (toggle_value && clicked)
         *toggle_value = !*toggle_value;
     const bool hovered = ImGui::IsItemHovered();
@@ -92,9 +91,10 @@ static bool ButtonCore(const char* id_label, const char* disp, const char* disp_
         if (hovered)
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
-    ImGui::RenderText(text_pos, draw_text, nullptr, true);
+    // 固定宽度/窄按钮里标签比按钮宽时裁剪在按钮内部, 不压到相邻控件
+    ImGui::RenderTextClipped(r.Min + ImVec2(pad_x, 0.0f), r.Max - ImVec2(pad_x, 0.0f),
+                             draw_text, nullptr, &dsz, ImVec2(0.5f, 0.5f), nullptr);
     ImGui::PopStyleColor();
-    DrawFocusRing(r, rounding);
     return clicked;
 }
 
@@ -125,8 +125,7 @@ bool IconButton(ImWchar glyph, const char* str_id, const ImVec2& size_arg)
     if (size.x == 0.0f) size.x = ImMax(Sc(36.0f), tsz.x + Sc(10.0f));
     if (size.y == 0.0f) size.y = Sc(36.0f);
 
-    ImGui::InvisibleButton(id_src, size, ImGuiButtonFlags_EnableNav);
-    const bool pressed = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    const bool pressed = ImGui::InvisibleButton(id_src, size, ImGuiButtonFlags_EnableNav);
     const ImGuiID id = ImGui::GetID(id_src);
     const float ah = EaseAnim(Mix2(id, 1), (ImGui::IsItemHovered() && !ImGui::IsItemActive()) ? 1.0f : 0.0f);
     const float ap = EaseAnim(Mix2(id, 2), ImGui::IsItemActive() ? 1.0f : 0.0f);
@@ -140,7 +139,6 @@ bool IconButton(ImWchar glyph, const char* str_id, const ImVec2& size_arg)
     ImGui::PopStyleColor();
     if (g_icon_font) ImGui::PopFont();
 
-    DrawFocusRing(r, Sc(g_metrics.CornerRadius));
     if (str_id && ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", str_id);
     return pressed;

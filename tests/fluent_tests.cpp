@@ -14,6 +14,7 @@
 #include <string.h>
 #include <math.h>
 #include <cmath> // std::isnan: MinGW 的 <math.h> 顺带提供了它, MSVC 只在 <cmath> 里给
+#include <climits>
 
 namespace {
 
@@ -315,11 +316,12 @@ void TestSettingsJson()
     CHECK(strcmp(u.GetString("a", ""), "\xE4\xB8\xAD\xE6\x96\x87") == 0);
     CHECK(strcmp(u.GetString("b", ""), "\xF0\x9F\x98\x80") == 0);
 
-    // 宽松输入: 空白、科学计数、+ 号
-    Fluent::Settings loose;
-    CHECK(loose.Parse("{\n  \"e\" : 1e3 ,\n  \"f\": +7 \n}"));
-    CHECK_NEAR(loose.GetFloat("e", 0.0), 1000.0, 1e-9);
-    CHECK(loose.GetInt("f", 0) == 7);
+    // 合法 JSON: 空白、科学计数、负数、小数
+    Fluent::Settings sci;
+    CHECK(sci.Parse("{\n  \"e\" : 1e3 ,\n  \"f\": -7 , \"g\": 0.25 \n}"));
+    CHECK_NEAR(sci.GetFloat("e", 0.0), 1000.0, 1e-9);
+    CHECK(sci.GetInt("f", 0) == -7);
+    CHECK_NEAR(sci.GetFloat("g", 0.0), 0.25, 1e-9);
 }
 
 void TestSettingsRejectsBadJson()
@@ -341,6 +343,13 @@ void TestSettingsRejectsBadJson()
         "{ \"a\": {\"b\":1} }", // 不支持嵌套
         "{ \"a: 1 }",           // 键没闭合
         "{ \"a\": 1",           // 对象没闭合
+        "{ \"a\": +7 }",        // JSON 不允许 + 前缀
+        "{ \"a\": 01 }",        // 不允许前导 0
+        "{ \"a\": 1-2 }",       // 数字里夹分隔符
+        "{ \"a\": 1e }",        // 指数缺数字
+        "{ \"a\": .5 }",        // 小数点前缺整数
+        "{ \"a\": 1 } trailing",// 对象后的尾随内容
+        "{ \"a\": 1, \"a\": 2 }",// 重复键
     };
     for (const char* text : bad)
     {
@@ -567,7 +576,7 @@ void TestAllWidgetsSmoke()
     Fluent::ResetAnimationStates();
 
     bool check = true, toggle = false;
-    int radio = 1, combo_i = 0, tab_i = 0, li = 0;
+    int radio = 1, combo_i = 0, li = 0;
     int i32 = 42; float f32 = 0.25f; double f64 = 1.5;
     float col3[3] = { 0.1f, 0.2f, 0.3f }, col4[4] = { 0.9f, 0.8f, 0.7f, 1.0f };
     char text[64] = "hello";
@@ -1347,6 +1356,460 @@ void TestSmoothScrollAnimatesWheel()
     CHECK_NEAR(settled, step, 1.0f);
 }
 
+// ============================================================ 回归测试 ====
+
+void TestWrapTextLines()
+{
+    HeadlessCtx ctx(true);
+    ImGui::NewFrame();
+    ImGui::Begin("wrap_test");
+
+    const char* st[16] = {};
+    using Fluent::Detail::WrapTextLines;
+
+    CHECK(WrapTextLines(nullptr, 200.0f, st, 16) == 0);
+    CHECK(WrapTextLines("", 200.0f, st, 16) == 0);
+
+    // 空行 / 行首换行以前会卡死在同一个字节上
+    int n = WrapTextLines("a\n\nb", 200.0f, st, 16);
+    CHECK(n == 3);
+    CHECK(st[0] == nullptr ? false : st[0][0] == 'a');
+    CHECK(st[1] == nullptr ? false : st[1][0] == '\n');
+    CHECK(st[2] == nullptr ? false : st[2][0] == 'b');
+
+    n = WrapTextLines("\n", 200.0f, st, 16);
+    CHECK(n == 1);
+    n = WrapTextLines("a\n\n\nb", 200.0f, st, 16);
+    CHECK(n == 4);
+    n = WrapTextLines("line1\nline2", 200.0f, st, 16);
+    CHECK(n == 2);
+    CHECK(st[1] == nullptr ? false : st[1][0] == 'l');
+
+    // 长英文句子必须按词换行, 而不是整行塞进一张卡片
+    const char* ascii = "The quick brown fox jumps over the lazy dog again and again and again";
+    n = WrapTextLines(ascii, 120.0f, st, 16);
+    CHECK(n > 1);
+    for (int i = 0; i < n && i < 16; ++i)
+        CHECK(st[i] >= ascii && st[i] <= ascii + strlen(ascii));
+
+    // 没有空格的长词按码点强断, 不能整词溢出
+    const char* word = "supercalifragilisticexpialidocious";
+    n = WrapTextLines(word, 30.0f, st, 16);
+    CHECK(n > 1);
+    for (int i = 0; i < n && i < 16; ++i)
+        CHECK(st[i] >= word && st[i] <= word + strlen(word));
+
+    // max_out 只限制写入, 返回值仍是总行数(调用方按它算卡片高度)
+    const char* many = "1\n2\n3\n4\n5\n6";
+    const char* small[2] = {};
+    n = WrapTextLines(many, 200.0f, small, 2);
+    CHECK(n == 6);
+    CHECK(small[0] == many);
+    CHECK(small[1] != nullptr && small[1][0] == '2');
+
+    // 被字节截断的 UTF-8(尾部只剩半个字符)不能越界读
+    char trunc[] = { 'a', 'b', (char)0xE4, (char)0xB8, '\0' };
+    n = WrapTextLines(trunc, 200.0f, st, 16);
+    CHECK(n == 1);
+
+    char fix[] = { 'a', 'b', (char)0xE4, (char)0xB8, '\0' };
+    Fluent::Detail::Utf8Truncate(fix);
+    CHECK(strcmp(fix, "ab") == 0);
+    char valid[] = "\xE4\xB8\xAD\xE6\x96\x87";
+    Fluent::Detail::Utf8Truncate(valid);
+    CHECK(strcmp(valid, "\xE4\xB8\xAD\xE6\x96\x87") == 0);
+
+    ImGui::End();
+    ImGui::EndFrame();
+
+    // 通过公开 API 走一遍: 空标题 + 连续空行 + 超长中文标题(按字符边界截断)都不得崩
+    Fluent::Toasts().Clear();
+    Fluent::ShowToast("", "第一行\n\n第二行");
+    char long_cn[43 * 3 + 1] = {};
+    for (int i = 0; i < 43; ++i)
+        memcpy(long_cn + i * 3, "\xE4\xB8\xAD", 3);
+    Fluent::ShowToast(long_cn, "body");
+    CHECK(Fluent::Toasts().Count() == 2);
+    CHECK(strlen(Fluent::Toasts().Items[1].title) == 42 * 3); // 43 个汉字超 127 字节容量, 丢掉最后一个完整字
+    for (int frame = 0; frame < 3; ++frame)
+    {
+        ImGui::NewFrame();
+        ImGui::Begin("toast_host");
+        ImGui::End();
+        Fluent::Toasts().Render();
+        ImGui::Render();
+    }
+    Fluent::Toasts().Clear();
+}
+
+void TestTabsStyleBalance()
+{
+    HeadlessCtx ctx(true);
+    ImGui::NewFrame();
+    ImGui::Begin("tabs_style");
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const int before = g.StyleVarStack.Size;
+    g.CurrentWindow->SkipItems = true;
+    const bool skipped = Fluent::BeginTabBar("tb_skip");
+    g.CurrentWindow->SkipItems = false;
+    CHECK(!skipped);
+    CHECK(g.StyleVarStack.Size == before); // 返回 false 时三个 PushStyleVar 必须弹掉
+    ImGui::End();
+    ImGui::EndFrame();
+
+    ImGui::NewFrame();
+    ImGui::Begin("tabs_style_ok");
+    const int before2 = g.StyleVarStack.Size;
+    if (Fluent::BeginTabBar("tb_ok"))
+    {
+        if (Fluent::BeginTabItem("a"))
+            Fluent::EndTabItem();
+        Fluent::EndTabBar();
+    }
+    CHECK(g.StyleVarStack.Size == before2);
+    ImGui::End();
+    ImGui::EndFrame();
+}
+
+void TestPreLabelHidesHash()
+{
+    HeadlessCtx ctx(true);
+    ImGui::NewFrame();
+    ImGui::Begin("prelabel_test");
+    Fluent::Detail::PreLabel("Visible##hidden");
+    const float rendered = ImGui::GetItemRectSize().x;
+    const float visible = ImGui::CalcTextSize("Visible").x;
+    const float full = ImGui::CalcTextSize("Visible##hidden").x;
+    CHECK(full > visible + 1.0f);
+    CHECK_NEAR(rendered, visible, 1.0f);
+
+    // 只有隐藏 ID 的标签("##foo")不应提交任何文本项, 也不能占一行高度
+    const float cursor_y = ImGui::GetCursorPosY();
+    Fluent::Detail::PreLabel("##only_id");
+    CHECK(ImGui::GetCursorPosY() == cursor_y);
+    ImGui::End();
+    ImGui::EndFrame();
+}
+
+void TestFontLoading()
+{
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(1280.0f, 720.0f);
+    io.DeltaTime = 1.0f / 60.0f;
+    io.IniFilename = nullptr;
+
+    const char* probes[] = {
+        "C:/Windows/Fonts/segoeui.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/System/Library/Fonts/SFNS.ttf",
+    };
+    bool has_system_font = false;
+    for (const char* path : probes)
+    {
+        if (FILE* f = fopen(path, "rb")) { fclose(f); has_system_font = true; break; }
+    }
+
+    Fluent::FontConfig cfg;
+    cfg.base_size = 15.0f;
+    cfg.with_cjk = true;
+    const bool ok = Fluent::LoadFonts(cfg);
+    if (has_system_font)
+        CHECK(ok); // 有候选字体的机器(CI 的 Windows / Ubuntu)自动探测必须能成功
+    CHECK(ImGui::GetStyle().FontSizeBase == 15.0f);
+    if (ok)
+        CHECK(io.FontDefault != nullptr);
+
+    // 显式路径写错时退回自动探测, 不能 assert/崩溃
+    Fluent::FontConfig bad;
+    bad.text = "Z:/definitely/not/here.ttf";
+    bad.text_bold = bad.cjk = bad.icons = bad.text;
+    bad.base_size = 14.0f;
+    const bool ok2 = Fluent::LoadFonts(bad);
+    if (has_system_font)
+        CHECK(ok2);
+    CHECK(ImGui::GetStyle().FontSizeBase == 14.0f);
+
+    if (io.Fonts->Fonts.empty())
+        io.Fonts->AddFontDefault();
+    io.Fonts->Build();
+    ImGui::NewFrame();
+    ImGui::Begin("font_host");
+    ImGui::TextUnformatted("字体测试");
+    ImGui::End();
+    ImGui::Render();
+    ImGui::DestroyContext();
+}
+
+void TestStyleSyncFromPalette()
+{
+    HeadlessCtx ctx(true);
+    Fluent::ApplyTheme(true);
+    const ImVec4 custom(0.2f, 0.4f, 0.6f, 1.0f);
+    const ImVec4 text(0.9f, 0.1f, 0.1f, 1.0f);
+    Fluent::g_palette.Accent = custom;
+    Fluent::g_palette.TextPrimary = text;
+    Fluent::SyncStyleFromPalette();
+    const ImGuiStyle& st = ImGui::GetStyle();
+    CHECK(st.Colors[ImGuiCol_SliderGrab] == custom);
+    CHECK(st.Colors[ImGuiCol_Text] == text);
+    CHECK(st.Colors[ImGuiCol_WindowBg].x < 0.2f); // 仍是深色主题
+    Fluent::ApplyTheme(false);
+}
+
+void TestSeparatorGeometry()
+{
+    HeadlessCtx ctx(true);
+    ImGui::NewFrame();
+    ImGui::Begin("sep_test");
+    Fluent::Separator();
+    const ImVec2 a = ImGui::GetItemRectMin();
+    const ImVec2 b = ImGui::GetItemRectMax();
+    CHECK(b.x > a.x + 1.0f);
+    CHECK(b.y > a.y);
+    ImGui::End();
+    ImGui::EndFrame();
+}
+
+void TestSliderIntPrecision()
+{
+    HeadlessCtx ctx(true);
+    int big = 16777217; // float 无法精确表示, 旧实现会在此帧悄悄改成 16777216 并返回 true
+    bool changed = false;
+    ImGui::NewFrame();
+    ImGui::Begin("slider_int");
+    ImGui::PushItemWidth(200.0f);
+    changed = Fluent::SliderInt("big", &big, 0, 100000000);
+    ImGui::PopItemWidth();
+    ImGui::End();
+    ImGui::EndFrame();
+    CHECK(big == 16777217);
+    CHECK(!changed);
+
+    int imax = INT_MAX;
+    ImGui::NewFrame();
+    ImGui::Begin("slider_int_max");
+    ImGui::PushItemWidth(200.0f);
+    Fluent::SliderInt("imax", &imax, 0, INT_MAX);
+    ImGui::PopItemWidth();
+    ImGui::End();
+    ImGui::EndFrame();
+    CHECK(imax == INT_MAX);
+}
+
+void TestNumberBoxBlurCommits()
+{
+    HeadlessCtx ctx(true);
+    float value = 1.5f;
+    ImRect field;
+    for (int frame = 0; frame < 16; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 0)
+            io.AddMousePosEvent(900.0f, 600.0f);
+        else if (frame >= 1 && frame <= 3)
+            io.AddMousePosEvent(field.GetCenter().x, field.GetCenter().y);
+        else if (frame == 7)
+            io.AddMousePosEvent(900.0f, 600.0f);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 4)
+        {
+            io.AddKeyEvent(ImGuiKey_LeftCtrl, true);
+            io.AddKeyEvent(ImGuiKey_A, true);
+        }
+        if (frame == 5)
+        {
+            io.AddKeyEvent(ImGuiKey_A, false);
+            io.AddKeyEvent(ImGuiKey_LeftCtrl, false);
+            io.AddInputCharacter('7');
+        }
+        if (frame == 8) io.AddMouseButtonEvent(0, true);
+        if (frame == 9) io.AddMouseButtonEvent(0, false);
+
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(40.0f, 40.0f));
+        ImGui::SetNextWindowSize(ImVec2(520.0f, 240.0f));
+        ImGui::Begin("numbox_blur", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar);
+        ImGui::PushItemWidth(240.0f);
+        if (frame == 0)
+        {
+            const ImVec2 cur = ImGui::GetCursorScreenPos();
+            const float line_h = ImGui::GetTextLineHeight();
+            const float spacing_y = ImGui::GetStyle().ItemSpacing.y;
+            const float font_h = ImGui::GetFontSize();
+            const float pad_y = ImMax(4.0f, (Fluent::Detail::Sc(Fluent::g_metrics.ControlHeight) - font_h) * 0.5f);
+            const float field_h = font_h + pad_y * 2.0f;
+            field = ImRect(ImVec2(cur.x, cur.y + line_h + spacing_y),
+                           ImVec2(cur.x + 180.0f, cur.y + line_h + spacing_y + field_h));
+        }
+        Fluent::NumberFloat("偏移", &value, 1.0f, 0.0f, 100.0f, "%.1f");
+        ImGui::PopItemWidth();
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK_NEAR(value, 7.0f, 0.0001f); // 没按回车, 点别处也必须提交
+}
+
+void TestSliderCtrlClickEdit()
+{
+    HeadlessCtx ctx(true);
+    float value = 1.5f;
+    ImRect track;
+    for (int frame = 0; frame < 14; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 0)
+            io.AddMousePosEvent(900.0f, 600.0f);
+        else if (frame == 1)
+            io.AddMousePosEvent(track.GetCenter().x, track.GetCenter().y);
+        if (frame == 2)
+        {
+            io.AddKeyEvent(ImGuiMod_Ctrl, true);
+            io.AddMouseButtonEvent(0, true);
+        }
+        if (frame == 3)
+        {
+            io.AddMouseButtonEvent(0, false);
+            io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        }
+        if (frame == 4) { io.AddKeyEvent(ImGuiMod_Ctrl, true); io.AddKeyEvent(ImGuiKey_A, true); }
+        if (frame == 5)
+        {
+            io.AddKeyEvent(ImGuiKey_A, false);
+            io.AddKeyEvent(ImGuiMod_Ctrl, false);
+            io.AddInputCharacter('7');
+        }
+        if (frame == 6) io.AddKeyEvent(ImGuiKey_Enter, true);
+        if (frame == 7) io.AddKeyEvent(ImGuiKey_Enter, false);
+
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(40.0f, 40.0f));
+        ImGui::SetNextWindowSize(ImVec2(520.0f, 240.0f));
+        ImGui::Begin("slider_edit", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar);
+        ImGui::PushItemWidth(240.0f);
+        Fluent::SliderFloat("数值", &value, 0.0f, 100.0f, "%.1f");
+        if (frame == 0)
+            track = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ImGui::PopItemWidth();
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK_NEAR(value, 7.0f, 0.0001f);
+}
+
+void TestKeyboardActivation()
+{
+    HeadlessCtx ctx(true);
+    bool check = false;
+    for (int frame = 0; frame < 4; ++frame)
+    {
+        ImGui::NewFrame();
+        ImGui::Begin("nav_act");
+        if (frame == 0)
+            ImGui::ActivateItemByID(ImGui::GetID("chk_nav"));
+        Fluent::CheckBox("chk_nav", &check);
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(check);
+
+    bool clicked = false;
+    for (int frame = 0; frame < 4; ++frame)
+    {
+        ImGui::NewFrame();
+        ImGui::Begin("nav_btn");
+        if (frame == 0)
+            ImGui::ActivateItemByID(ImGui::GetID("btn_nav"));
+        if (Fluent::Button("btn_nav"))
+            clicked = true;
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(clicked);
+}
+
+void TestDialogStaleClose()
+{
+    HeadlessCtx ctx(true);
+    Fluent::CloseDialog("ghost"); // 未打开时的关闭请求不能留到以后生效
+    Fluent::OpenDialog("ghost");
+    Fluent::DialogResult last = Fluent::DialogResult::None;
+    bool visible = false;
+    for (int n = 0; n < 3; ++n)
+    {
+        ImGui::NewFrame();
+        ImGui::Begin("dlg_stale_host");
+        if (Fluent::BeginDialog("ghost", "Title"))
+            visible = true;
+        last = Fluent::EndDialog();
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(visible);
+    CHECK(last == Fluent::DialogResult::None);
+    CHECK(Fluent::IsDialogOpen("ghost"));
+
+    Fluent::CloseDialog("ghost");
+    ImGui::NewFrame();
+    ImGui::Begin("dlg_stale_host");
+    Fluent::BeginDialog("ghost", "Title");
+    last = Fluent::EndDialog();
+    ImGui::End();
+    ImGui::Render();
+    CHECK(last == Fluent::DialogResult::Close);
+}
+
+void TestDialogInputEnterGuard()
+{
+    HeadlessCtx ctx(true);
+    char buf[32] = "abc";
+    ImRect input_rect;
+    bool visible_all = true, closed_early = false;
+    for (int frame = 0; frame < 12; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 0)
+            io.AddMousePosEvent(900.0f, 600.0f);
+        else
+            io.AddMousePosEvent(input_rect.GetCenter().x, input_rect.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 4) io.AddInputCharacter('x');
+        if (frame == 5) io.AddKeyEvent(ImGuiKey_Enter, true);
+        if (frame == 6) io.AddKeyEvent(ImGuiKey_Enter, false);
+
+        ImGui::NewFrame();
+        ImGui::Begin("dlg_input_host");
+        if (frame == 0)
+            Fluent::OpenDialog("dlg_input");
+        bool visible = false;
+        if (Fluent::BeginDialog("dlg_input", "Title"))
+        {
+            visible = true;
+            ImGui::PushItemWidth(180.0f);
+            Fluent::InputText("名字", buf, sizeof(buf));
+            input_rect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            ImGui::PopItemWidth();
+        }
+        const Fluent::DialogResult res = Fluent::EndDialog();
+        ImGui::End();
+        ImGui::Render();
+        visible_all &= visible;
+        if (res != Fluent::DialogResult::None)
+            closed_early = true;
+    }
+    CHECK(input_rect.GetWidth() > 20.0f);
+    CHECK(visible_all);
+    CHECK(!closed_early); // 输入框里回车只提交文本, 不应把对话框按默认按钮关掉
+    CHECK(strcmp(buf, "abcx") == 0);
+    CHECK(Fluent::IsDialogOpen("dlg_input"));
+    Fluent::CloseDialog("dlg_input");
+}
+
 // ==================================================================== 入口 ====
 
 int main(int, char**)
@@ -1367,6 +1830,18 @@ int main(int, char**)
     Run("drag only edits in text", TestDragOnlyChangesInTextEdit);
     Run("color edit alignment",    TestColorEditComponentKeepsCenter);
     Run("smooth wheel scrolling",  TestSmoothScrollAnimatesWheel);
+    Run("wrap text lines",         TestWrapTextLines);
+    Run("tabs style balance",      TestTabsStyleBalance);
+    Run("prelabel hides ##",       TestPreLabelHidesHash);
+    Run("font config / discovery", TestFontLoading);
+    Run("style sync from palette", TestStyleSyncFromPalette);
+    Run("separator geometry",      TestSeparatorGeometry);
+    Run("slider int precision",    TestSliderIntPrecision);
+    Run("numberbox blur commits",  TestNumberBoxBlurCommits);
+    Run("slider ctrl+click edit",  TestSliderCtrlClickEdit);
+    Run("keyboard activation",     TestKeyboardActivation);
+    Run("dialog stale close",      TestDialogStaleClose);
+    Run("dialog input enter guard", TestDialogInputEnterGuard);
     Run("toast queue",             TestToastQueue);
     Run("toast layering",          TestToastLayering);
     Run("message bar queue",       TestMessageBarQueue);

@@ -7,18 +7,11 @@ using namespace Detail;
 
 // ---------------------------------------------------------------- 断行 ----
 // 自己断行而不是交给 ImGui 换行, 这样卡片高度与文字排布用的是同一份行数和同一个
-// 行高, 不会出现"算少一行把字裁掉"的情况。断行单位: 拉丁词 / 单个宽字符 / 空格。
-static int Utf8Len(unsigned char c)
-{
-    if (c >= 0xF0) return 4;
-    if (c >= 0xE0) return 3;
-    if (c >= 0xC0) return 2;
-    return 1;
-}
-
-static bool IsWideLead(unsigned char c) { return c >= 0x80; }
-
-// 返回行数(至少 1), 并把每行起点写进 out_starts(超出 max_out 的行只计数不记录)
+// 行高, 不会出现"算少一行把字裁掉"的情况。断行单位: 拉丁词 / 单个宽字符, 词尾空格
+// 并入当前单元; 空行(\n\n / 行首 \n)是合法输入, 绝不能卡在同一个字节上。
+//
+// 返回实际总行数(至少 1), 并把每行起点写进 out_starts(超出 max_out 的行只计数不记录)。
+// 注意调用方绘制时要把返回值 clamp 到自己的数组容量。
 namespace Detail {
 int WrapTextLines(const char* text, float wrap_w, const char** out_starts, int max_out)
 {
@@ -33,64 +26,98 @@ int WrapTextLines(const char* text, float wrap_w, const char** out_starts, int m
             out_starts[lines] = s;
         lines++;
 
-        const char* line_start = s;
-        const char* line_end = s;      // 已确认能放进本行的位置
-        float used = 0.0f;
+        if (*s == '\n')
+        {
+            s++; // 空行: 直接进入下一行
+            continue;
+        }
 
+        float used = 0.0f;
         while (*s != '\0' && *s != '\n')
         {
             const char* unit = s;
-            if (IsWideLead((unsigned char)*s))
-                s += Utf8Len((unsigned char)*s);
+            const char* unit_text_end;
+            if ((unsigned char)*s >= 0x80)
+            {
+                s += Utf8CharLen(s);
+                unit_text_end = s;
+            }
             else
-                while (*s != '\0' && *s != '\n' && !IsWideLead((unsigned char)*s))
+            {
+                // 拉丁词: 一直取到空白 / 宽字符 / 换行; 不把空格吞进单词内部
+                while (*s != '\0' && *s != '\n' && *s != ' ' && (unsigned char)*s < 0x80)
                     s++;
-            if (*s == ' ')
-                s++;                   // 词尾空格并入本单元
+                unit_text_end = s;
+            }
+            while (*s == ' ')
+                s++;                   // 词尾空格并入本单元, 使两端对齐更自然
 
             const float w = ImGui::CalcTextSize(unit, s).x;
             if (used > 0.0f && used + w > wrap_w)
-                break;                 // 放不下, 该单元留给下一行
-            used += w;
-            line_end = s;
-        }
-
-        if (line_end == line_start)
-        {
-            // 单个单元就宽过一行(如无空格的长串/超长 CJK): 按码点强断, 保证有进展
-            float w2 = 0.0f;
-            const char* cut = line_start;
-            while (*cut != '\0' && *cut != '\n')
             {
-                const char* next = cut + Utf8Len((unsigned char)*cut);
-                w2 += ImGui::CalcTextSize(cut, next).x;
-                if (w2 > wrap_w && cut > line_start)
-                    break;
-                cut = next;
+                s = unit;              // 放不下: 回退到单元起点, 整个单元留给下一行
+                break;
             }
-            line_end = s = cut;
+            if (used == 0.0f && w > wrap_w && unit_text_end > unit)
+            {
+                // 单个单元就宽过一行(如无空格的长串/超长 CJK): 按码点强断, 保证有进展
+                const char* cut = unit;
+                float acc = 0.0f;
+                while (cut < unit_text_end)
+                {
+                    const char* next = cut + Utf8CharLen(cut);
+                    if (next > unit_text_end)
+                        next = unit_text_end;
+                    const float cw = ImGui::CalcTextSize(cut, next).x;
+                    if (cut > unit && acc + cw > wrap_w)
+                        break;
+                    acc += cw;
+                    cut = next;
+                }
+                s = cut;
+                if (s == unit) // 兜底: 至少吃掉一个码点, 防止零宽字符死循环
+                    s = unit + Utf8CharLen(unit);
+                if (s > unit_text_end)
+                    s = unit_text_end;
+                break;
+            }
+            used += w;
+            if (*s == '\n')
+                break;
+            // 宽度为 0 或负的极端排版参数下仍保证前进
+            if (s == unit)
+                s += Utf8CharLen(unit);
         }
-        else if (*s == '\n')
-        {
-            s++;
-        }
-        while (line_end > line_start && line_end[-1] == ' ')
-            line_end--;               // 行尾空格不占位
+        if (*s == '\n')
+            s++;                       // 消费行尾换行, 下一行从它后面开始
     }
     return lines;
 }
 } // namespace Detail
 
+void ToastManager::SyncContext()
+{
+    ImGuiContext* current = ImGui::GetCurrentContext();
+    if (ctx != current)
+    {
+        Items.clear();
+        ctx = current;
+    }
+}
+
 // -------------------------------------------------------------- 队列 ----
 
 ImGuiID ToastManager::Show(const char* title, const char* body, ToastVariant variant, float duration)
 {
+    SyncContext();
     static ImGuiID s_seq = 0;
     ToastEntry e;
     memset(&e, 0, sizeof(e));
     e.id = ++s_seq;
     ImStrncpy(e.title, title ? title : "", IM_COUNTOF(e.title));
     ImStrncpy(e.body, body ? body : "", IM_COUNTOF(e.body));
+    Utf8Truncate(e.title);
+    Utf8Truncate(e.body);
     e.variant = variant;
     e.remain = duration;
     e.anim = 0.0f;
@@ -136,6 +163,7 @@ static ImVec4 VariantColor(ToastVariant v)
 
 ImGuiID ToastManager::Render(const ImVec2& anchor)
 {
+    SyncContext();
     if (Items.empty())
         return 0;
 
@@ -185,11 +213,13 @@ ImGuiID ToastManager::Render(const ImVec2& anchor)
         // 字体压栈后才能用当前字体量行高/宽度
         ImGui::PushFont(body_font, body_size);
         const float line_h = ImGui::GetTextLineHeight();
-        const char* tl[8]; const char* bl[16];
+        const char* tl[8] = {};
+        const char* bl[16] = {};
         int t_lines = WrapTextLines(e.title, text_w, tl, 8);
         int b_lines = WrapTextLines(e.body,  text_w, bl, 16);
+        t_lines = ImMin(t_lines, (int)IM_COUNTOF(tl));
+        b_lines = ImMin(b_lines, (int)IM_COUNTOF(bl));
         ImGui::PopFont();
-        if (t_lines < 1) t_lines = 1;
 
         const float card_h = pad_y * 2.0f + t_lines * line_h
                            + (b_lines > 0 ? (float)b_lines * line_h : 0.0f);
@@ -227,8 +257,7 @@ ImGuiID ToastManager::Render(const ImVec2& anchor)
         {
             // 整卡命中区: 点任意处即"激活"这条通知并让它退出
             ImGui::SetCursorScreenPos(r.Min);
-            ImGui::InvisibleButton("##fluent_toast_hit", r.Max - r.Min, ImGuiButtonFlags_EnableNav);
-            const bool card_hit = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+            const bool card_hit = ImGui::InvisibleButton("##fluent_toast_hit", r.Max - r.Min, ImGuiButtonFlags_EnableNav);
             e.hovered = ImGui::IsItemHovered();
 
             ImGui::SetCursorScreenPos(ImVec2(r.Max.x - close_w, r.Min.y + Sc(4.0f)));

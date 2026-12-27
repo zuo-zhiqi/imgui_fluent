@@ -11,8 +11,7 @@ bool RadioButton(const char* label, bool active)
     const float gap = tsz.x > 0.0f ? Sc(8.0f) : 0.0f;
     const ImVec2 size(box + gap + tsz.x, ImMax(Sc(g_metrics.ControlHeight), box));
 
-    ImGui::InvisibleButton(label, size, ImGuiButtonFlags_EnableNav);
-    const bool pressed = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    const bool pressed = ImGui::InvisibleButton(label, size, ImGuiButtonFlags_EnableNav);
 
     const ImGuiID id = ImGui::GetID(label);
     const float ah = EaseAnim(Mix2(id, 1), ImGui::IsItemHovered() ? 1.0f : 0.0f);
@@ -40,7 +39,6 @@ bool RadioButton(const char* label, bool active)
         ImGui::RenderText(ImVec2(c.x + r_out + gap, p.y + (size.y - tsz.y) * 0.5f), label, nullptr, true);
         ImGui::PopStyleColor();
     }
-    DrawFocusRing(ImRect(p, p + size), r_out);
     return pressed;
 }
 

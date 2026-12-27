@@ -41,8 +41,7 @@ void BeginNavigationView(const char* id, float expanded_width)
     char glyph[8];
     EncodeUtf8(kGlyphNavToggle, glyph);
     const float row_h = Sc(32.0f);
-    ImGui::InvisibleButton("##fluent_nav_toggle", ImVec2(ImGui::GetContentRegionAvail().x, row_h), ImGuiButtonFlags_EnableNav);
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+    if (ImGui::InvisibleButton("##fluent_nav_toggle", ImVec2(ImGui::GetContentRegionAvail().x, row_h), ImGuiButtonFlags_EnableNav))
     {
         compact = !compact;
         outer_st->SetBool(key_compact, compact);
@@ -90,8 +89,7 @@ bool NavItem(const char* label, ImWchar glyph, bool selected)
     const float h = Sc(kNavRowH);
     char id_buf[256];
     HiddenId(id_buf, IM_COUNTOF(id_buf), "fluent_nav", label);
-    ImGui::InvisibleButton(id_buf, ImVec2(ImGui::GetContentRegionAvail().x, h), ImGuiButtonFlags_EnableNav);
-    const bool clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    const bool clicked = ImGui::InvisibleButton(id_buf, ImVec2(ImGui::GetContentRegionAvail().x, h), ImGuiButtonFlags_EnableNav);
     const ImGuiID id = ImGui::GetID(id_buf);
     const float ah = EaseAnim(Mix2(id, 1), (ImGui::IsItemHovered() && !ImGui::IsItemActive()) ? 1.0f : 0.0f);
     const float ap = EaseAnim(Mix2(id, 2), ImGui::IsItemActive() ? 1.0f : 0.0f);
@@ -136,7 +134,6 @@ bool NavItem(const char* label, ImWchar glyph, bool selected)
         PopText();
     }
 
-    DrawFocusRing(r, rounding);
     return clicked;
 }
 

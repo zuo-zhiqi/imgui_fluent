@@ -86,7 +86,9 @@ static bool NumberBoxCore(const char* label, double* v, double step, double v_mi
     if (is_int)
     {
         int iv = (int)*v;
-        if (ImGui::InputInt(id_buf, &iv, 0, 0, ImGuiInputTextFlags_EnterReturnsTrue))
+        // 不用 EnterReturnsTrue: 它只在回车时返回 true, 失焦/Tab 会让刚输入的值悄悄丢掉。
+        // 这里在每次内容变化时写回(含编辑过程中), 失焦时值已经在 *v 里了。
+        if (ImGui::InputInt(id_buf, &iv, 0, 0))
         {
             *v = iv;
             changed = true;
@@ -95,7 +97,7 @@ static bool NumberBoxCore(const char* label, double* v, double step, double v_mi
     else
     {
         float fv = (float)*v;
-        if (ImGui::InputFloat(id_buf, &fv, 0.0f, 0.0f, fmt, ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue))
+        if (ImGui::InputFloat(id_buf, &fv, 0.0f, 0.0f, fmt, ImGuiInputTextFlags_CharsDecimal))
         {
             *v = fv;
             changed = true;
@@ -124,7 +126,7 @@ static bool NumberBoxCore(const char* label, double* v, double step, double v_mi
         if (g_icon_font) ImGui::PushFont(g_icon_font, glyph_size);
         const ImVec2 gsz = ImGui::CalcTextSize(lbl, nullptr, true);
 
-        ImGui::InvisibleButton(lbl, ImVec2(btn_w, half - 1.0f), ImGuiButtonFlags_EnableNav);
+        const bool step_pressed = ImGui::InvisibleButton(lbl, ImVec2(btn_w, half - 1.0f), ImGuiButtonFlags_EnableNav);
         const bool hovered = ImGui::IsItemHovered();
         const bool held = ImGui::IsItemActive();
         const ImRect r(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
@@ -135,7 +137,7 @@ static bool NumberBoxCore(const char* label, double* v, double step, double v_mi
         ImGui::PopStyleColor();
         if (g_icon_font) ImGui::PopFont();
 
-        const bool fire = StepRepeat(ImGui::GetID(lbl), held);
+        const bool fire = step_pressed || StepRepeat(ImGui::GetID(lbl), held);
         if (i == 0) up_fire = fire; else dn_fire = fire;
     }
     ImGui::PopStyleVar();
