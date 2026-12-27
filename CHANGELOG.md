@@ -8,6 +8,50 @@
 
 ## [未发布]
 
+### 新增
+
+- **19 组新控件(一个控件一个文件)**, 控件总数 38 → 57:
+  - 反馈与提示: `InfoBar`(布局流内的常驻信息条, 支持严重级别/操作/关闭)、`TeachingTip`(指向目标控件的引导气泡)、
+    `Toast`/`MessageBar` 扩展 `ShowEx(..., action_label, dedup_key)` 与 `Render(..., out_action)`:
+    支持"撤销/查看"操作按钮、同 dedup key 复用条目并重置停留时间、可选自定义图标 `glyph`。
+  - 按钮与选择: `DropDownButton`/`SplitButton`/`ToggleSplitButton`、`SelectorBar`、`RatingControl`(支持半星)、
+    `PipsPager`、`RepeatButton`(长按连发, 可指定 delay/interval)。
+  - 输入: `InputTextEx`/`InputTextMultilineEx`(校验状态底线、底部提示、字数计数、清除按钮、密码显隐)、
+    `NumberFloat`/`NumberInt` 末尾可选的 `FieldStatus status, const char* message` 校验态、
+    `Chip`/`ChipInput`(逗号/回车分词、Backspace 删最后一项)、`RangeSlider`/`RangeSliderInt`、`TimePicker`
+    (时/分/秒 Roller 弹层)。
+  - 容器与布局: `BeginExpander/EndExpander`(卡片式折叠面板, 标题/副标题/图标/旋转箭头)、
+    `BeginSettingsCard/EndSettingsCard` + `SettingsCard` + `SettingsCardToggle`(声明式设置行, 右侧可放任意控件)、
+    `Skeleton`/`SkeletonText`、`Splitter`(可拖动分隔条)、`CommandBar`(声明式自动溢出菜单)。
+  - 列表与显示: `BeginListView/ListViewItem/ListViewVirtual`(多选、Ctrl/Shift 区间、Ctrl+A、键盘导航、
+    ImGuiListClipper 虚拟化)、`Image`/`ImageButton`(圆角、Contain/Cover、占位)、`PersonPicture`(圆形头像/首字母/
+    在线点)、`AnimatedIcon`(双状态图标交叉淡入+滑动)。
+- **现有控件扩展**:
+  - `Tabs`: `BeginTabItemDirty`(未保存圆点)、`TabBarAddButton`、`TabBarTrailingButton`、`TabItemRename`;
+    重排与溢出下拉继续用 `ImGuiTabBarFlags_Reorderable` / `ImGuiTabBarFlags_TabListPopupButton`。
+  - `MenuFlyout`: `MenuItemIcon`、`MenuItemToggle`、`MenuItemRadio`、`MenuSeparator`、`MenuHeader`;
+    经 Fluent 包装的 `BeginMenu`/`BeginPopup`/`BeginPopupContextItem` 统一加 200 逻辑像素最小宽度,
+    条目留白/行高同步放大, 短菜单不再被挤成一条窄条。
+  - `Progress`: `ProgressBarIndeterminate`、`ProgressRingValue`。
+  - `NavigationView`: `NavItemEx`(徽标/缩进/可展开箭头)、`BeginNavigationViewTop`/`NavTopItem`、`NavSearchBox`。
+  - `TreeView`: `TreeNodeCheck`、`TreeNodeTriState`、`TreeNodeAction`、`TreeNodeBeginDragSource`/`TreeNodeAcceptDrop`;
+    节点获得焦点后左右方向键折叠/展开。
+  - `Table`: `TableRowTint`、`TableSelectableRow`、`TableCheckbox`(行首勾选列)、`TableState`(空/加载占位)、`Pagination`。
+  - `Icon`: 补充 Edit/Share/Copy/Cut/Paste/Undo/Redo/Folder/Document/Clock/Picture/People/Lock/View/Hide/Star/
+    Attach/Send/Download/Upload/Sync/Filter/Sort/Camera/Zoom 等常用码点。
+- **演示程序**新增"新增控件"导航页(`--page=8`, KEY `nav-new`), 导航项增至 9 个; 主页计数更新。
+- **测试**扩到 653 项: 覆盖全部新增控件的无渲染冒烟、InfoBar/SplitButton/ImageButton/ListView 多选与虚拟化、
+  SelectorBar/RatingControl/RangeSlider/TimePicker、Toast/MessageBar 操作按钮与去重、InputTextEx 校验/
+  清除/字数上限、Chips 分词、SettingsCard、CommandBar 溢出、TreeNode/Table 增强、PipsPager、RepeatButton、
+  Splitter、TeachingTip 与 Tab 新建按钮等交互。
+
+### 修复
+
+- **“复”等汉字显示偏窄**: `LoadFonts()` 加载 Noto Sans CJK 的 `.ttc` 合集时没有指定 `FontNo`, ImGui 默认
+  取到 face 0(日文 JP face), 其中“复”等字形墨迹明显偏窄(混在中文里像被压扁)。现在对 Noto CJK 合集显式选择
+  简体中文 face(SC, `FontNo=2`), 常规/粗体合并与中文字体兜底主字体三处都处理; 修复后“复”与“文/选/制”等
+  字同宽。
+
 ### 变更
 
 - **构建目录统一**: 所有构建产物归到 `build/` 的子目录: `build/win`(Windows)、`build/linux`

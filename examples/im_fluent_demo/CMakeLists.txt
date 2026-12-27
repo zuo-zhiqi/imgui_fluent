@@ -25,7 +25,8 @@ set(_fluent_demo_common
     "${CMAKE_CURRENT_LIST_DIR}/page_settings.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/page_notifications.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/page_extended.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/page_all_controls.cpp")
+    "${CMAKE_CURRENT_LIST_DIR}/page_all_controls.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/page_new_controls.cpp")
 
 if (WIN32)
     add_executable(im_fluent_demo

@@ -50,7 +50,7 @@ Linux 下 `--size` / `--pos` 使用 SDL 窗口坐标(逻辑点); 其余参数(�
 | `demo_probe.cpp` | KEY 登记表、`DemoMark`、鼠标事件注入 |
 | `demo_ui.cpp` | 标题栏、导航栏、内容列、菜单栏、页面分发、对话框、Toast |
 | `demo_cards.cpp` | 多页复用的外观卡片与选择卡片 |
-| `page_home.cpp` / `page_components.cpp` / `page_input.cpp` / `page_views.cpp` / `page_settings.cpp` / `page_notifications.cpp` / `page_extended.cpp` / `page_all_controls.cpp` | 每个导航页一个文件 |
+| `page_home.cpp` / `page_components.cpp` / `page_input.cpp` / `page_views.cpp` / `page_settings.cpp` / `page_notifications.cpp` / `page_extended.cpp` / `page_all_controls.cpp` / `page_new_controls.cpp` | 每个导航页一个文件 |
 
 控件的状态都放在 `DemoState g_demo` 里(定义在 `demo_ui.cpp`), 所以页面之间切换不会丢值;
 要加一个页面就往 `demo.h` 加一个入口声明、新建 `page_xxx.cpp`, 再在 `demo_ui.cpp` 的 `switch` 里接上。
@@ -67,6 +67,7 @@ Linux 下 `--size` / `--pos` 使用 SDL 窗口坐标(逻辑点); 其余参数(�
 | 5 | 通知与设置 | Toast 队列、ContentDialog、JSON 存盘 |
 | 6 | 扩展 | 面包屑、工具栏、多选下拉、建议框、快捷键绑定、日期选择、Roller、LCD、流式布局、MessageBar、状态栏 |
 | 7 | 全部控件 | 全部控件总览: 文字层级、按钮变体、选择、文本/数值/颜色输入、组合框与高级输入、列表/树、表格(带 `ScrollY` 内部纵向滚动)/选项卡/图表/LCD、工具栏/面包屑/状态栏/流式布局、菜单/弹层/提示、进度与 Toast/MessageBar/Dialog |
+| 8 | 新增控件 | InfoBar、TeachingTip、带操作 Toast/MessageBar、SplitButton/DropDownButton、SelectorBar、RatingControl、PipsPager、InputTextEx 校验态、ChipInput、RangeSlider、TimePicker、ListView 多选、Expander、SettingsCard、AnimatedIcon、PersonPicture、Image、Skeleton、NavSearchBox、Tabs 增强、TreeView 增强、Table 增强、Pagination、Splitter、CommandBar |
 
 `--page=N` 会把导航页钉死(脚本模式下点导航也不会跳页), 保证"同一命令同一画面"。
 
@@ -96,7 +97,7 @@ Linux 下 `--size` / `--pos` 使用 SDL 窗口坐标(逻辑点); 其余参数(�
 
 ## 4. 控件标识符(KEY)
 
-`--probe-list` 打印当前可用的 23 个 KEY:
+`--probe-list` 打印当前可用的 24 个 KEY:
 
 | KEY | 界面上的控件 | 在哪个页面能看到 |
 | --- | --- | --- |
@@ -104,6 +105,7 @@ Linux 下 `--size` / `--pos` 使用 SDL 窗口坐标(逻辑点); 其余参数(�
 | `nav-views` | 导航: 视图 | 所有页 |
 | `nav-extended` | 导航: 扩展 | 所有页 |
 | `nav-all` | 导航: 全部控件 | 所有页 |
+| `nav-new` | 导航: 新增控件 | 所有页 |
 | `nav-notifications` | 导航: 通知与设置 | 所有页 |
 | `nav-settings` | 导航: 设置 | 所有页 |
 | `switch-dark` | 外观: 深色模式开关 | 0、4 |
@@ -217,7 +219,7 @@ powershell -File tools/interaction_smoke.ps1 -OutDir .\smoke
 ## 6. 单元测试
 
 跟演示程序无关的另一套东西: `tests/fluent_tests.cpp` 只建 ImGui 上下文, 不接渲染后端,
-靠 `NewFrame()/Render()` 驱动全部控件, 550 项断言, 无需窗口与 GPU。
+靠 `NewFrame()/Render()` 驱动全部控件, 653 项断言, 无需窗口与 GPU。
 
 ```powershell
 cmake -S . -B build/win -G "MinGW Makefiles" -DFLUENT_BUILD_TESTS=ON

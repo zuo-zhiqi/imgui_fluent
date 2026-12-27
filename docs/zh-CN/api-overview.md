@@ -19,6 +19,7 @@
 - [标题栏](#标题栏)
 - [设置持久化](#设置持久化)
 - [动画状态](#动画状态)
+- [新增控件与扩展](#新增控件与扩展)
 
 ## 主题与字体
 
@@ -434,3 +435,290 @@ IMGUI_API void ResetAnimationStates();  // 全部丢弃(销毁/重建 ImGui 上�
 
 队列型状态(Toast / Dialog)不挂在这张表上, 而是存在条目自己身上 —— 表按"这一帧有没有被画到"回收,
 队列条目却要在没画到的帧里继续计时, 两者语义不同。
+
+
+## 新增控件与扩展
+
+以下接口与原有 38 组控件同在一个 `Fluent` 命名空间, 已加入 `im_fluent.h` 的总入口。所有
+`Begin*/End*` 保持同一约定: `Begin` 返回 `false` 时仍然要调 `End*`(内部自行判断需要弹出的样式)。
+
+### InfoBar(布局流内的常驻信息条)
+
+```cpp
+IMGUI_API bool InfoBar(const char* id, bool* is_open, ToastVariant variant, const char* title,
+                       const char* body = nullptr, const char* action_label = nullptr,
+                       ImWchar glyph = 0);
+```
+
+- 与 Toast/MessageBar 的"浮在窗口上、自动消失"不同, InfoBar 占据正常布局位置, 开关由调用方保存。
+- `is_open` 非空时右上角有 X(点它把 `*is_open` 置 `false`); 为空时始终显示且不可关闭。
+- 返回 `true` 表示操作按钮在当帧被点击; `glyph` 为 0 时按 variant 自动选图标(CheckMark/Warning/ErrorBadge/Info)。
+
+### 按钮与选择
+
+```cpp
+enum class SplitButtonPart { None, Primary, Menu };
+IMGUI_API bool DropDownButton(const char* label, ButtonVariant variant = ButtonVariant::Standard, ImWchar glyph = 0);
+IMGUI_API SplitButtonPart SplitButton(const char* label, ButtonVariant variant = ButtonVariant::Standard, ImWchar glyph = 0);
+IMGUI_API SplitButtonPart ToggleSplitButton(const char* label, bool* value, ImWchar glyph = 0);
+IMGUI_API bool SelectorBar(const char* id, const char* const* items, int count, int* selected, bool stretch = false);
+IMGUI_API bool RatingControl(const char* id, float* value, int max_stars = 5, bool allow_half = false, bool readonly = false);
+IMGUI_API bool RatingControl(const char* id, int* value, int max_stars = 5, bool readonly = false);
+IMGUI_API bool PipsPager(const char* id, int* index, int count, bool vertical = false, int max_visible = 5);
+IMGUI_API bool RepeatButton(const char* label, ButtonVariant variant = ButtonVariant::Standard,
+                            float delay = 0.4f, float interval = 0.08f);
+IMGUI_API bool RepeatButtonEx(const char* label, ButtonVariant variant, const ImVec2& size_arg,
+                              float delay = 0.4f, float interval = 0.08f);
+```
+
+- `DropDownButton` 整块点击返回 `true`, 调用方随后自己 `OpenPopup`; `SplitButton` 返回被点的部分
+  (`Primary` 主区域 / `Menu` 右半下拉); `ToggleSplitButton` 主区域翻转 `*value`, 右半返回 `Menu`。
+- `SelectorBar` 是分段单选, 返回 `true` 表示选中项变化; `stretch=true` 占满可用宽度; 获得焦点后左右方向键切换。
+- `RatingControl` 点击设置评分, 再次点击相同值清零(半星模式下 `allow_half` 按 0.5 步进); 焦点下左右方向键调整。
+- `PipsPager` 的 `count > max_visible` 时只显示当前附近一段并出现前后箭头; 点击圆点或方向键/Home/End 切换。
+- `RepeatButton` 按下立即返回 `true`, 按住超过 `delay` 秒后每 `interval` 秒再返回 `true`; 松开复位。
+
+### 图片与头像
+
+```cpp
+enum class ImageFit { Stretch, Contain, Cover };
+IMGUI_API void Image(ImTextureID tex, const ImVec2& size, const ImVec2& source_size = ImVec2(0, 0),
+                     float corner_radius = 0.0f, ImageFit fit = ImageFit::Stretch,
+                     const ImVec4& tint = ImVec4(1, 1, 1, 1));
+IMGUI_API bool ImageButton(const char* str_id, ImTextureID tex, const ImVec2& size,
+                           const ImVec2& source_size = ImVec2(0, 0), float corner_radius = 0.0f,
+                           ImageFit fit = ImageFit::Stretch, const ImVec4& tint = ImVec4(1, 1, 1, 1));
+struct ImageDrawInfo { ImVec2 min, max, uv0, uv1; };
+IMGUI_API ImageDrawInfo ComputeImageDraw(const ImVec2& pos, const ImVec2& size,
+                                         const ImVec2& source_size, ImageFit fit);
+IMGUI_API void PersonPicture(const char* initials, float size = 48.0f, ImTextureID image = 0,
+                             const ImVec2& source_size = ImVec2(0, 0), bool online = false);
+IMGUI_API void AnimatedIcon(const char* id, ImWchar glyph_off, ImWchar glyph_on, bool state, float size = 24.0f);
+```
+
+- `Image`/`ImageButton` 的 `size` 为像素; `corner_radius` 为逻辑像素。`source_size` 是图片原始像素尺寸,
+  `Contain` 按比例留边、`Cover` 裁掉多余部分(需要 `source_size > 0`, 否则退化 Stretch)。
+- `tex == 0` 时画占位底与图标, 便于加载前占位或写测试。圆角用 `AddImageRounded`, `tint` 通过顶点色生效。
+- `PersonPicture` 的 `size` 为逻辑像素; 有 `image` 时裁圆显示, 否则底色 + `initials`; `online` 画绿色状态点。
+- `AnimatedIcon` 切换 `state` 时在两枚图标之间做交叉淡入 + 上下滑动(指数缓动), 纯展示控件。
+
+### 容器与布局
+
+```cpp
+IMGUI_API bool BeginExpander(const char* id, const char* title, const char* subtitle = nullptr,
+                             bool default_open = false, ImWchar glyph = 0, const char* summary = nullptr);
+IMGUI_API void EndExpander();
+IMGUI_API bool BeginSettingsCard(const char* id, const char* title, const char* description = nullptr);
+IMGUI_API void EndSettingsCard();
+IMGUI_API bool SettingsCard(const char* id, const char* title, const char* description = nullptr,
+                            const char* action_label = nullptr, ButtonVariant variant = ButtonVariant::Standard);
+IMGUI_API bool SettingsCardToggle(const char* id, const char* title, const char* description, bool* value);
+IMGUI_API void Skeleton(float width = 0.0f, float height = 0.0f, float rounding = 4.0f);
+IMGUI_API void SkeletonText(int lines = 3, float line_height = 0.0f, float line_spacing = 0.0f);
+enum class SplitterAxis { Vertical, Horizontal };
+IMGUI_API bool Splitter(const char* id, SplitterAxis axis, float thickness, float* size1, float* size2,
+                        float min_size1 = 40.0f, float min_size2 = 40.0f);
+IMGUI_API bool TeachingTip(const char* id, bool* is_open, const char* title, const char* body,
+                           const ImVec2& target_screen_pos, const char* action_label = nullptr,
+                           const char* close_label = nullptr);
+```
+
+- `BeginExpander` 是卡片式折叠面板: 左侧图标/标题/副标题、右侧旋转箭头、折叠时在箭头左侧显示
+  `summary` 摘要文字、统一内边距; 开关状态按 id 存在
+  `ImGuiStorage`, `default_open` 只在第一次出现时生效。`Begin` 返回 `true` 时画内容, 无论返回值都要调 `EndExpander()`。
+- `SettingsCard*` 是声明式设置行(左侧标题/描述、右侧按钮或开关)。`BeginSettingsCard` 返回 `true` 后,
+  在右侧表格列里画任意自定义控件, 最后 `EndSettingsCard()`; 返回 `false` 也要调 `EndSettingsCard()`。
+- `Skeleton`/`SkeletonText` 是带流动高光的占位块, 纯绘制, 不接收输入。
+- `Splitter::Vertical` 是竖直分隔条调整左右两栏宽度, `Horizontal` 调整上下高度; `size1/size2` 由调用方保存并
+  在下一帧传回, 返回 `true` 表示正在拖动。
+- `TeachingTip` 是 popup 窗口, 需在目标控件所在窗口的 `Begin/End` 之间调用; 打开后用点击外部/Esc/关闭按钮
+  都会把 `*is_open` 置 `false`; 返回 `true` 表示操作按钮被点击。
+
+### ListView(多选 + 键盘 + 虚拟化)
+
+```cpp
+IMGUI_API bool BeginListView(const char* id, const ImVec2& size = ImVec2(0, 0),
+                             ImGuiSelectionBasicStorage* selection = nullptr, bool multi_select = true,
+                             int item_count = -1);
+IMGUI_API void EndListView();
+IMGUI_API bool ListViewItem(int index, const char* label, ImGuiSelectionBasicStorage* selection = nullptr,
+                            ImWchar glyph = 0);
+IMGUI_API int  ListViewSelectionCount(const ImGuiSelectionBasicStorage* selection);
+IMGUI_API bool ListViewIsSelected(const ImGuiSelectionBasicStorage* selection, int index);
+typedef bool (*ListViewDrawItemFn)(int index, void* user_data);
+IMGUI_API int ListViewVirtual(const char* id, int count, const ImVec2& size,
+                              ImGuiSelectionBasicStorage* selection, bool multi_select,
+                              ListViewDrawItemFn draw_item, void* user_data = nullptr);
+```
+
+- 内部使用 ImGui 1.93 的 `BeginMultiSelect/EndMultiSelect`: Ctrl+点击切换、Shift+点击区间、方向键/回车/空格
+  导航; `multi_select=false` 走单选。选中集合由调用方持有, 直接传 `ImGuiSelectionBasicStorage`(默认以条目的
+  `index` 作为存储 id)。
+- `selection == nullptr` 时只画列表、不维护选中。`item_count` 默认 `-1` 表示未知总数, 此时 Ctrl+A 不启用;
+  需要全选时传实际条目数。
+- `ListViewItem` 返回 `true` 表示被点击/激活; `glyph` 非 0 时文字左侧画图标。
+- `ListViewVirtual` 内部用 `ImGuiListClipper` 只对可见区间调用 `draw_item(index, user_data)`(回调里照常
+  调 `ListViewItem`), 返回被点击条目的下标(没有则 `-1`)。
+- `BeginListView` 返回 `false` 时仍要调 `EndListView()`(内部只弹出样式/子窗口, 不强制绘制条目)。
+
+### 输入增强
+
+```cpp
+enum class FieldStatus { None, Success, Warning, Error };
+struct InputTextOptions {
+    ImGuiInputTextFlags flags = 0;
+    FieldStatus status = FieldStatus::None;
+    const char* message = nullptr;
+    int  char_limit = 0;
+    bool clear_button = false;
+    bool reveal_password = false;
+};
+IMGUI_API bool InputTextEx(const char* label, char* buf, size_t buf_size,
+                           const InputTextOptions& options = InputTextOptions());
+IMGUI_API bool InputTextMultilineEx(const char* label, char* buf, size_t buf_size,
+                                    const ImVec2& size = ImVec2(-1.0f, 0.0f),
+                                    const InputTextOptions& options = InputTextOptions());
+IMGUI_API void FieldMessage(FieldStatus status, const char* message);
+IMGUI_API ImVec4 FieldStatusColor(FieldStatus status);
+```
+
+- `status` 把底线与提示文字染成对应语义色; `message` 在框下显示一行提示; `char_limit > 0` 限制 UTF-8 码点数并
+  在右下显示 `n/limit`; `clear_button` 在有内容时显示清除 X; `reveal_password` 在 `flags` 含 Password 时显示显隐切换。
+- 注意: 字符上限同时通过 `CallbackAlways` 限制输入与在调用后截断已有缓冲, 两个入口都可靠。
+- `FieldMessage` 可单独放在自定义输入控件下面; `FieldStatusColor` 暴露状态色供自定义绘制。
+- `NumberFloat` / `NumberInt` 末尾也接受可选的 `FieldStatus status = FieldStatus::None, const char* message = nullptr`,
+  非 None 时 NumberBox 底线与底部提示使用同样的校验颜色。
+- `ChipInput`:
+
+```cpp
+struct ChipItem { char text[64] = {}; };
+struct ChipInputState { ImVector<ChipItem> items; char edit[128] = {}; };
+IMGUI_API bool Chip(const char* label, bool selected = false, bool removable = false, bool* remove_clicked = nullptr);
+IMGUI_API float ChipWidth(const char* label, bool removable = false);
+IMGUI_API bool ChipInput(const char* label, ChipInputState* state, const char* hint = nullptr);
+```
+
+  `ChipInput` 内嵌子窗口, 已选标签与输入行流式排列(装不下自动换行); 输入逗号立即把前面片段收作 token(仍保持
+  焦点), 回车收掉剩余内容; 输入为空时 Backspace 删除最后一个 chip; 点 X 也可删。返回 `true` 表示 `items` 变化。
+  最多保留 64 项。
+
+### 时间 / 范围 / 命令栏
+
+```cpp
+IMGUI_API bool TimePicker(const char* label, int* hour, int* minute, int* second = nullptr);
+IMGUI_API bool RangeSlider(const char* label, float* v_min, float* v_max, float lo, float hi,
+                           const char* fmt = "%.1f");
+IMGUI_API bool RangeSliderInt(const char* label, int* v_min, int* v_max, int lo, int hi,
+                              const char* fmt = "%d");
+struct CommandBarItem {
+    const char* id = nullptr; const char* label = nullptr; ImWchar glyph = 0;
+    bool secondary = false; bool enabled = true; bool separator_before = false;
+};
+IMGUI_API int CommandBar(const char* id, const CommandBarItem* items, int count,
+                         bool show_labels = true, int* hidden_count = nullptr);
+```
+
+- `TimePicker` 点击字段展开时/分/秒 Roller 弹层(`second == nullptr` 时只显示两列), 值会被夹到合法范围。
+- `RangeSlider*` 双滑块, 保持 `v_min <= v_max`; 点击选最近的滑块拖动; 焦点下左右方向键移动最小值,
+  Shift+方向键移动最大值, Home/End 到端点。`fmt` 同时用于两端数值显示。
+- `CommandBar` 按可用宽度自动排版: 放不下的主命令与所有 `secondary` 命令收进最右的溢出菜单,
+  返回被点击命令的下标(没点 `-1`); `hidden_count` 写入当前收起的条数; `show_labels=false` 且带图标时只显示图标,
+  hover 显示 label tooltip。
+
+### Tabs / Menu / Progress / Nav / Tree / Table 扩展
+
+```cpp
+// Tabs
+IMGUI_API bool BeginTabItemDirty(const char* label, bool dirty, bool* p_open = NULL, ImGuiTabItemFlags flags = 0);
+IMGUI_API bool TabBarTrailingButton(const char* label, const char* tooltip = nullptr);
+IMGUI_API bool TabBarAddButton(const char* tooltip = nullptr);
+IMGUI_API bool TabItemRename(const char* id, char* buf, size_t buf_size, bool* editing);
+
+// MenuFlyout
+IMGUI_API bool MenuItemIcon(const char* label, ImWchar glyph, const char* shortcut = NULL,
+                            bool selected = false, bool enabled = true);
+IMGUI_API bool MenuItemToggle(const char* label, bool* selected, const char* shortcut = NULL, bool enabled = true);
+IMGUI_API bool MenuItemRadio(const char* label, bool* selected, const char* shortcut = NULL, bool enabled = true);
+IMGUI_API void MenuSeparator();
+IMGUI_API void MenuHeader(const char* text);
+
+// Progress
+IMGUI_API void ProgressBarIndeterminate(const ImVec2& size_arg = ImVec2(-1.0f, 0.0f));
+IMGUI_API void ProgressRingValue(float fraction, float size = 32.0f);
+
+// NavigationView
+IMGUI_API bool NavItemEx(const char* label, ImWchar glyph = 0, bool selected = false,
+                         const char* badge = nullptr, int indent = 0, bool* expanded = nullptr);
+IMGUI_API bool BeginNavigationViewTop(const char* id, float height = 44.0f);
+IMGUI_API void EndNavigationViewTop();
+IMGUI_API bool NavTopItem(const char* label, ImWchar glyph = 0, bool selected = false);
+IMGUI_API bool NavSearchBox(const char* id, char* buf, size_t buf_size, const char* hint = "搜索");
+
+// TreeView
+enum class TriState { Off, Mixed, On };
+IMGUI_API bool TreeNodeCheck(const char* label, bool* checked, bool default_open = false, bool* changed = nullptr);
+IMGUI_API bool TreeNodeTriState(const char* label, TriState* state, bool default_open = false, bool* changed = nullptr);
+IMGUI_API bool TreeNodeAction(const char* id, ImWchar glyph, const char* tooltip = nullptr, bool selected = false);
+IMGUI_API bool TreeNodeBeginDragSource(int payload);
+IMGUI_API bool TreeNodeAcceptDrop(int* payload);
+
+// Table
+IMGUI_API void TableRowTint(bool selected, bool hovered = false);
+IMGUI_API bool TableSelectableRow(const char* id, bool selected);
+IMGUI_API bool TableCheckbox(const char* id, bool* checked);
+enum class TableStateKind { Empty, Loading };
+IMGUI_API void TableState(TableStateKind kind, const char* message = nullptr, float height = 0.0f);
+IMGUI_API bool Pagination(const char* id, int* page, int page_count);
+```
+
+- `BeginTabItemDirty` 只叠一个圆点绘制, 不改标签文字/ID; 重排与溢出下拉传
+  `ImGuiTabBarFlags_Reorderable` / `ImGuiTabBarFlags_TabListPopupButton` 给 `BeginTabBar` 即可。
+  `TabItemRename` 在最近绘制的标签上覆盖输入框:*editing 为 true 时打开, 回车/失焦提交, Esc 取消。
+- `MenuItemIcon/Toggle/Radio` 自带对勾列、图标列与右对齐快捷键; `MenuHeader` 是分组小标题。
+- `NavItemEx` 的 `expanded` 非空时左侧显示旋转箭头, 点箭头只切换 `*expanded`、不触发条目点击;
+  `badge` 画右侧小圆角徽标; `indent` 为层级缩进; 紧凑模式只显示图标。
+- `BeginNavigationViewTop/EndNavigationViewTop` 是横向 Top 模式导航(返回 false 时 End 仍需调用), `NavTopItem`
+  自动横向排版并带底部强调线; `NavSearchBox` 是带放大镜图标的圆角搜索输入框。
+- `TreeNodeCheck` 点复选框翻转 `*checked` 并置 `*changed`, 点行展开/折叠; `TreeNodeTriState` 按
+  Off→On→Off, Mixed→On 循环; `TreeNodeAction` 必须在 `TreeNode*` 之后立刻调用(它把图标按钮叠在该行右端);
+  拖拽辅助返回载荷是否被接收/开始。节点获得焦点后左右方向键折叠/展开。
+- `TableRowTint` 在 `TableNextRow()` 后、列内容前调用; `TableSelectableRow` 同样在 `TableNextRow()` 后调用,
+  内部提交 `SpanAllColumns` 的 Selectable 并返回整行点击; `TableCheckbox` 放在单元格里作为行首勾选列
+  (与 `TableSelectableRow` 并用可做"点整行选中 + 勾选框多选"); `TableState` 在 `EndTable()` 之后调用;
+  `Pagination` 是 0-based 页码, 返回 `true` 表示页码变化。
+- 排序指示继续使用原生 `ImGuiTableFlags_Sortable` + `TableGetSortSpecs`; Fluent 包装不会吞掉这些 flag。
+
+### Toast / MessageBar 扩展
+
+```cpp
+// ToastManager
+IMGUI_API ImGuiID ShowEx(const char* title, const char* body = nullptr,
+                         ToastVariant variant = ToastVariant::Info, float duration = 5.0f,
+                         const char* action_label = nullptr, const char* dedup_key = nullptr,
+                         ImWchar glyph = 0);
+IMGUI_API ImGuiID Render(const ImVec2& anchor = ImVec2(-16.0f, -16.0f), ImGuiID* out_action = nullptr);
+IMGUI_API ImGuiID ShowToastEx(const char* title, const char* body = nullptr,
+                              ToastVariant variant = ToastVariant::Info, float duration = 5.0f,
+                              const char* action_label = nullptr, const char* dedup_key = nullptr,
+                              ImWchar glyph = 0);
+
+// MessageBarManager
+IMGUI_API ImGuiID ShowEx(const char* title, const char* body = nullptr,
+                         ToastVariant variant = ToastVariant::Info,
+                         MessageBarPosition position = MessageBarPosition::TopCenter,
+                         float duration = 4.0f, const char* action_label = nullptr,
+                         const char* dedup_key = nullptr, ImWchar glyph = 0);
+IMGUI_API ImGuiID Render(float top_inset = 0.0f, ImGuiID* out_action = nullptr);
+IMGUI_API ImGuiID ShowMessageBarEx(const char* title, const char* body = nullptr,
+                                   ToastVariant variant = ToastVariant::Info,
+                                   MessageBarPosition position = MessageBarPosition::TopCenter,
+                                   float duration = 4.0f, const char* action_label = nullptr,
+                                   const char* dedup_key = nullptr, ImWchar glyph = 0);
+```
+
+- `action_label` 非空时卡片底部多一个操作按钮; 点击该按钮会关闭条目、`Render` 的返回值仍是该条目 id,
+  同时把条目 id 写入 `*out_action`(没点写 0), 用于区分"点操作"和"点卡片关闭"。
+- `dedup_key` 非空时, 仍存活的同键条目会被复用: 内容/变体更新、停留时间重置并移到队尾, 返回原 id,
+  不会重复刷屏。`Show`/`ShowToast`/`ShowMessageBar` 保持原签名不变。
+- `glyph` 非 0 时 Toast 在标题左侧、MessageBar 在原图标位画自定义图标(0 = 默认: MessageBar 按 variant 选图标, Toast 只有色条)。
+- `ToastEntry`/`MessageBarEntry` 新增 `icon_glyph`、`action_label[64]` 与 `dedup_key[64]` 字段, 白盒测试可读。

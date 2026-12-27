@@ -1823,6 +1823,1267 @@ void TestDialogInputEnterGuard()
     Fluent::CloseDialog("dlg_input");
 }
 
+
+// ==================================================================== 新增控件 ====
+
+void TestWinBegin(const char* id, const ImVec2& pos = ImVec2(20.0f, 20.0f), const ImVec2& size = ImVec2(900.0f, 640.0f))
+{
+    ImGui::SetNextWindowPos(pos);
+    ImGui::SetNextWindowSize(size);
+    ImGui::Begin(id, nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar);
+}
+
+struct VirtualSmokeCtx
+{
+    ImGuiSelectionBasicStorage* sel;
+    int drawn;
+    ImRect first;
+};
+
+bool VirtualSmokeDraw(int index, void* ud)
+{
+    VirtualSmokeCtx* c = (VirtualSmokeCtx*)ud;
+    c->drawn++;
+    const bool clicked = Fluent::ListViewItem(index, "虚拟条目", c->sel, Fluent::Icon::Document);
+    if (index == 0)
+        c->first = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    return clicked;
+}
+
+void TestNewWidgetsSmoke()
+{
+    HeadlessCtx ctx(true);
+    ImGui::GetIO().DisplaySize = ImVec2(1600.0f, 3600.0f);
+    Fluent::ResetAnimationStates();
+    Fluent::Toasts().Clear();
+    Fluent::MessageBars().Clear();
+    Fluent::Toasts().SetMaxVisible(4);
+    Fluent::Toasts().ShowEx("冒烟", "通知正文", Fluent::ToastVariant::Info, -1.0f, "撤销", "smoke-key");
+    Fluent::MessageBars().ShowEx("冒烟", "消息条正文", Fluent::ToastVariant::Warning,
+                                 Fluent::MessageBarPosition::TopLeft, -1.0f, "查看", "smoke-bar");
+
+    ImGuiSelectionBasicStorage sel1, sel2;
+    Fluent::ChipInputState chips;
+    bool info_open = true, tab_open = true, chk = true, ch = false;
+    Fluent::TriState tri = Fluent::TriState::Mixed;
+    float rating = 3.5f, rmin = 20.0f, rmax = 80.0f, sp1 = 100.0f, sp2 = 200.0f;
+    int rating_i = 2, imin = 2, imax = 8, hh = 12, mm = 30, ss = 0, pager = 1, pages = 1;
+    bool removable = false;
+    char pw[32] = "secret";
+
+    for (int frame = 0; frame < 5; ++frame)
+    {
+        ImGui::NewFrame();
+        TestWinBegin("new_smoke", ImVec2(10.0f, 10.0f), ImVec2(1500.0f, 3500.0f));
+        Fluent::TextSubtitle("新增控件冒烟");
+        Fluent::InfoBar("smoke_info", &info_open, Fluent::ToastVariant::Warning, "标题", "正文", "操作");
+        Fluent::DropDownButton("smoke_dd", Fluent::ButtonVariant::Standard, Fluent::Icon::More);
+        Fluent::SplitButton("smoke_sb", Fluent::ButtonVariant::Accent, Fluent::Icon::Save);
+        bool tsb = frame % 2 == 0;
+        Fluent::ToggleSplitButton("smoke_tsb", &tsb);
+        Fluent::Image(0, ImVec2(80, 60), ImVec2(4, 3), 4.0f, Fluent::ImageFit::Cover);
+        Fluent::ImageButton("smoke_imgbtn", 0, ImVec2(64, 64), ImVec2(2, 2), 8.0f, Fluent::ImageFit::Contain);
+        Fluent::PersonPicture("张", 40.0f, 0, ImVec2(0, 0), true);
+        Fluent::AnimatedIcon("smoke_ai", Fluent::Icon::Add, Fluent::Icon::Cancel, frame % 2 == 0);
+        if (Fluent::BeginListView("smoke_lv", ImVec2(280, 120), &sel1, true, 6))
+        {
+            for (int i = 0; i < 6; ++i)
+                Fluent::ListViewItem(i, "条目", &sel1, Fluent::Icon::Document);
+        }
+        Fluent::EndListView();
+        VirtualSmokeCtx vc{ &sel2, 0, ImRect() };
+        Fluent::ListViewVirtual("smoke_lvv", 500, ImVec2(280, 100), &sel2, true, VirtualSmokeDraw, &vc);
+        if (frame == 0)
+            CHECK(vc.drawn > 0 && vc.drawn < 500);
+        if (Fluent::BeginExpander("smoke_exp", "标题", "副标题", true, Fluent::Icon::Settings))
+            Fluent::TextBody("展开的内容");
+        Fluent::EndExpander();
+        const char* segs[] = { "A", "B", "C" };
+        int seg = frame % 3;
+        Fluent::SelectorBar("smoke_seg", segs, 3, &seg, true);
+        Fluent::RatingControl("smoke_rating", &rating, 5, true);
+        Fluent::RatingControl("smoke_rating_i", &rating_i, 5);
+        Fluent::RangeSlider("smoke_range", &rmin, &rmax, 0.0f, 100.0f, "%.0f");
+        Fluent::RangeSliderInt("smoke_range_i", &imin, &imax, 0, 10);
+        Fluent::TimePicker("smoke_time", &hh, &mm, &ss);
+        Fluent::ProgressBarIndeterminate();
+        Fluent::ProgressRingValue(0.4f);
+        if (Fluent::BeginTabBar("smoke_tabs", ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_TabListPopupButton))
+        {
+            if (Fluent::BeginTabItemDirty("标签A", true, nullptr))
+            {
+                Fluent::TextBody("A");
+                Fluent::EndTabItem();
+            }
+            if (Fluent::BeginTabItemDirty("标签B", false, nullptr))
+            {
+                Fluent::TextBody("B");
+                Fluent::EndTabItem();
+            }
+            Fluent::TabBarAddButton("新建标签");
+            Fluent::TabBarTrailingButton("...", "更多");
+            Fluent::EndTabBar();
+        }
+        ImGui::OpenPopup("smoke_menu");
+        if (Fluent::BeginPopup("smoke_menu"))
+        {
+            Fluent::MenuHeader("分组");
+            Fluent::MenuItemIcon("复制", Fluent::Icon::Copy, "Ctrl+C");
+            bool tg = true;
+            Fluent::MenuItemToggle("自动保存", &tg, nullptr, true);
+            bool rd = false;
+            Fluent::MenuItemRadio("选项", &rd);
+            Fluent::MenuSeparator();
+            Fluent::EndPopup();
+        }
+        Fluent::InputTextOptions opts;
+        opts.flags = ImGuiInputTextFlags_Password;
+        opts.status = Fluent::FieldStatus::Error;
+        opts.message = "密码错误";
+        opts.char_limit = 8;
+        opts.clear_button = true;
+        opts.reveal_password = true;
+        Fluent::InputTextEx("密码", pw, sizeof(pw), opts);
+        Fluent::InputTextMultilineEx("多行", pw, sizeof(pw), ImVec2(-1.0f, 40.0f), opts);
+        Fluent::FieldMessage(Fluent::FieldStatus::Warning, "警告文字");
+        Fluent::Chip("标签", false, true, &removable);
+        Fluent::ChipInput("标签输入", &chips, "输入后回车");
+        Fluent::BeginNavigationView("smoke_nav");
+        Fluent::NavPaneTitle("导航");
+        bool expanded = false;
+        Fluent::NavItemEx("父项", Fluent::Icon::Folder, false, "3", 0, &expanded);
+        Fluent::NavItem("子项", Fluent::Icon::Document, false);
+        Fluent::NavPaneFooter(1);
+        Fluent::NavItem("设置", Fluent::Icon::Settings, false);
+        Fluent::EndNavigationView();
+        if (Fluent::BeginNavigationViewTop("smoke_navtop", 44.0f))
+        {
+            Fluent::NavTopItem("首页", Fluent::Icon::Home, true);
+            Fluent::NavTopItem("设置", Fluent::Icon::Settings, false);
+        }
+        Fluent::EndNavigationViewTop();
+        ImGui::PushItemWidth(220.0f);
+        Fluent::NavSearchBox("smoke_navsearch", pw, sizeof(pw), "搜索");
+        ImGui::PopItemWidth();
+        if (Fluent::TreeNodeCheck("smoke_tree_chk", &chk, true, &ch))
+        {
+            Fluent::TreeNodeBeginDragSource(7);
+            int drop_payload = -1;
+            Fluent::TreeNodeAcceptDrop(&drop_payload);
+            Fluent::TreeNodeAction("smoke_tree_act", Fluent::Icon::Edit, "编辑");
+            Fluent::TreePop();
+        }
+        if (Fluent::TreeNodeTriState("smoke_tree_tri", &tri, true, &ch))
+            Fluent::TreePop();
+        if (Fluent::CollapsingHeader("smoke_collapse", true))
+            Fluent::TextCaption("折叠内容");
+        if (Fluent::BeginTable("smoke_tbl", 2, 0, ImVec2(320.0f, 0.0f)))
+        {
+            ImGui::TableSetupColumn("A");
+            ImGui::TableSetupColumn("B");
+            ImGui::TableHeadersRow();
+            ImGui::TableNextRow();
+            Fluent::TableSelectableRow("smoke_row", frame % 2 == 0);
+            ImGui::TableSetColumnIndex(0);
+            ImGui::TextUnformatted("x");
+            ImGui::TableSetColumnIndex(1);
+            ImGui::TextUnformatted("y");
+            Fluent::EndTable();
+        }
+        Fluent::TableState(Fluent::TableStateKind::Empty, "暂无数据");
+        Fluent::TableState(Fluent::TableStateKind::Loading, "加载中...");
+        Fluent::Pagination("smoke_pages", &pages, 7);
+        Fluent::CommandBarItem cmds[4] = {
+            { "a", "打开", Fluent::Icon::Folder, false, true, false },
+            { "b", "保存", Fluent::Icon::Save, false, true, false },
+            { "c", "刷新", Fluent::Icon::Refresh, false, true, true },
+            { "d", "删除", Fluent::Icon::Delete, true, true, false },
+        };
+        int hidden = 0;
+        Fluent::CommandBar("smoke_cmd", cmds, 4, true, &hidden);
+        Fluent::SettingsCard("smoke_set1", "设置项", "描述", "更改");
+        bool sw = frame % 2 == 0;
+        Fluent::SettingsCardToggle("smoke_set2", "开关项", "说明", &sw);
+        if (Fluent::BeginSettingsCard("smoke_set3", "自定义", "右侧内容"))
+            ImGui::TextUnformatted("控件");
+        Fluent::EndSettingsCard();
+        Fluent::Skeleton(0.0f, 16.0f);
+        Fluent::SkeletonText(3);
+        Fluent::PipsPager("smoke_pips", &pager, 6);
+        Fluent::RepeatButton("smoke_repeat", Fluent::ButtonVariant::Standard);
+        Fluent::Splitter("smoke_split", Fluent::SplitterAxis::Vertical, 6.0f, &sp1, &sp2);
+        ImGui::End();
+        Fluent::Toasts().Render(ImVec2(-16.0f, -16.0f));
+        Fluent::MessageBars().Render(0.0f);
+        ImGui::Render();
+    }
+    Fluent::Toasts().Clear();
+    Fluent::MessageBars().Clear();
+    Fluent::Toasts().SetMaxVisible(4);
+    Fluent::MessageBars().SetMaxVisible(3);
+}
+
+void TestInfoBarClicks()
+{
+    HeadlessCtx ctx(true);
+    ImRect action_r, close_r;
+    bool action_clicked = false;
+    for (int frame = 0; frame < 8; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(action_r.GetCenter().x, action_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("info_click", ImVec2(20.0f, 20.0f), ImVec2(520.0f, 200.0f));
+        if (Fluent::InfoBar("ib", nullptr, Fluent::ToastVariant::Success, "完成", "正文说明", "撤销"))
+            action_clicked = true;
+        if (frame == 0)
+            action_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(action_clicked);
+    CHECK(action_r.GetWidth() > 1.0f);
+
+    bool open = true;
+    for (int frame = 0; frame < 8; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(close_r.GetCenter().x, close_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("info_close", ImVec2(20.0f, 20.0f), ImVec2(520.0f, 200.0f));
+        Fluent::InfoBar("ib2", &open, Fluent::ToastVariant::Error, "失败", "正文");
+        if (frame == 0)
+            close_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(!open);
+    CHECK(close_r.GetWidth() > 1.0f);
+
+    // is_open 为 false 时不画任何东西、也不返回交互
+    ImGui::NewFrame();
+    TestWinBegin("info_hidden", ImVec2(20.0f, 20.0f), ImVec2(520.0f, 200.0f));
+    CHECK(!Fluent::InfoBar("ib3", &open, Fluent::ToastVariant::Info, "隐藏"));
+    ImGui::End();
+    ImGui::Render();
+}
+
+void TestSplitButtonClicks()
+{
+    HeadlessCtx ctx(true);
+    ImRect dd_r, menu_r, primary_r;
+    bool dd_clicked = false, primary_seen = false, menu_seen = false, t_primary = false, t_menu = false;
+    bool toggle_value = false;
+    for (int frame = 0; frame < 14; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(primary_r.GetCenter().x, primary_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 5) io.AddMousePosEvent(menu_r.GetCenter().x, menu_r.GetCenter().y);
+        if (frame == 6) io.AddMouseButtonEvent(0, true);
+        if (frame == 7) io.AddMouseButtonEvent(0, false);
+        if (frame == 9) io.AddMousePosEvent(dd_r.GetCenter().x, dd_r.GetCenter().y);
+        if (frame == 10) io.AddMouseButtonEvent(0, true);
+        if (frame == 11) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("split_click", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 300.0f));
+        if (Fluent::DropDownButton("dd", Fluent::ButtonVariant::Standard, Fluent::Icon::More))
+            dd_clicked = true;
+        if (frame == 0)
+            dd_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        const Fluent::SplitButtonPart part = Fluent::SplitButton("split", Fluent::ButtonVariant::Standard,
+                                                                 Fluent::Icon::Save);
+        if (part == Fluent::SplitButtonPart::Primary) primary_seen = true;
+        if (part == Fluent::SplitButtonPart::Menu) menu_seen = true;
+        if (frame == 0)
+        {
+            menu_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            primary_r = ImRect(ImVec2(menu_r.Min.x - 22.0f, menu_r.Min.y), ImVec2(menu_r.Min.x - 2.0f, menu_r.Max.y));
+        }
+        Fluent::ToggleSplitButton("tsb", &toggle_value);
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(dd_clicked);
+    CHECK(primary_seen);
+    CHECK(menu_seen);
+    CHECK(menu_r.GetWidth() > 1.0f);
+
+    // ToggleSplitButton: 点主区域翻转值, 点右半不翻转
+    ImRect tsb_menu, tsb_primary;
+    const bool value_before = toggle_value;
+    for (int frame = 0; frame < 10; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(tsb_primary.GetCenter().x, tsb_primary.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 5) io.AddMousePosEvent(tsb_menu.GetCenter().x, tsb_menu.GetCenter().y);
+        if (frame == 6) io.AddMouseButtonEvent(0, true);
+        if (frame == 7) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("tsb_click", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 300.0f));
+        Fluent::SplitButtonPart p = Fluent::ToggleSplitButton("tsb2", &toggle_value);
+        if (p == Fluent::SplitButtonPart::Primary) t_primary = true;
+        if (p == Fluent::SplitButtonPart::Menu) t_menu = true;
+        if (frame == 0)
+        {
+            tsb_menu = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            tsb_primary = ImRect(ImVec2(tsb_menu.Min.x - 22.0f, tsb_menu.Min.y), ImVec2(tsb_menu.Min.x - 2.0f, tsb_menu.Max.y));
+        }
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(t_primary);
+    CHECK(t_menu);
+    CHECK(toggle_value != value_before); // 主区域点击翻转一次, 右半菜单不翻转
+}
+
+void TestImageAndPersonPicture()
+{
+    HeadlessCtx ctx(true);
+    // Contain / Cover 的 UV 与绘制矩形
+    const Fluent::ImageDrawInfo contain = Fluent::ComputeImageDraw(ImVec2(0, 0), ImVec2(200, 100), ImVec2(400, 400), Fluent::ImageFit::Contain);
+    CHECK_NEAR(contain.min.x, 50.0, 0.01);
+    CHECK_NEAR(contain.max.x, 150.0, 0.01);
+    CHECK_NEAR(contain.min.y, 0.0, 0.01);
+    CHECK_NEAR(contain.max.y, 100.0, 0.01);
+    CHECK_NEAR(contain.uv1.y, 1.0, 0.001);
+    const Fluent::ImageDrawInfo cover = Fluent::ComputeImageDraw(ImVec2(10, 20), ImVec2(200, 100), ImVec2(400, 400), Fluent::ImageFit::Cover);
+    CHECK_NEAR(cover.min.x, 10.0, 0.01);
+    CHECK_NEAR(cover.max.x, 210.0, 0.01);
+    CHECK_NEAR(cover.uv0.y, 0.25, 0.001);
+    CHECK_NEAR(cover.uv1.y, 0.75, 0.001);
+
+    ImRect btn_r;
+    bool clicked = false;
+    for (int frame = 0; frame < 8; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(btn_r.GetCenter().x, btn_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("img_click", ImVec2(20.0f, 20.0f), ImVec2(500.0f, 300.0f));
+        Fluent::Image(0, ImVec2(80, 60));
+        if (Fluent::ImageButton("ib", 0, ImVec2(64, 64), ImVec2(2, 2), 8.0f, Fluent::ImageFit::Contain))
+            clicked = true;
+        if (frame == 0)
+            btn_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        Fluent::PersonPicture("LD", 44.0f, 0, ImVec2(0, 0), true);
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(clicked);
+    CHECK(btn_r.GetWidth() > 40.0f);
+}
+
+void TestListViewInteraction()
+{
+    HeadlessCtx ctx(true);
+    ImGuiSelectionBasicStorage sel;
+    ImRect item_r[6];
+    bool clicked_item2 = false;
+    for (int frame = 0; frame < 22; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(item_r[2].GetCenter().x, item_r[2].GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 5) io.AddMousePosEvent(item_r[4].GetCenter().x, item_r[4].GetCenter().y);
+        if (frame == 6) { io.AddKeyEvent(ImGuiMod_Ctrl, true); io.AddMouseButtonEvent(0, true); }
+        if (frame == 7) io.AddMouseButtonEvent(0, false);
+        if (frame == 8) io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        if (frame == 10) { io.AddKeyEvent(ImGuiMod_Ctrl, true); io.AddKeyEvent(ImGuiKey_A, true); }
+        if (frame == 11) { io.AddKeyEvent(ImGuiKey_A, false); io.AddKeyEvent(ImGuiMod_Ctrl, false); }
+        ImGui::NewFrame();
+        TestWinBegin("lv_click", ImVec2(20.0f, 20.0f), ImVec2(500.0f, 400.0f));
+        if (Fluent::BeginListView("lv", ImVec2(320.0f, 230.0f), &sel, true, 6))
+        {
+            for (int i = 0; i < 6; ++i)
+            {
+                char label[32];
+                ImFormatString(label, sizeof(label), "条目 %d", i);
+                if (Fluent::ListViewItem(i, label, &sel, Fluent::Icon::Document) && i == 2)
+                    clicked_item2 = true;
+                if (frame == 0)
+                    item_r[i] = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            }
+        }
+        Fluent::EndListView();
+        if (frame == 9)
+        {
+            // Ctrl+点击之后、Ctrl+A 之前
+            CHECK(sel.Size == 2);
+            CHECK(sel.Contains((ImGuiID)2) && sel.Contains((ImGuiID)4));
+        }
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(clicked_item2);
+    CHECK(sel.Contains((ImGuiID)2));
+    CHECK(sel.Contains((ImGuiID)4));
+    CHECK(sel.Size == 6); // Ctrl+A 全选
+    CHECK(Fluent::ListViewSelectionCount(&sel) == 6);
+    CHECK(Fluent::ListViewIsSelected(&sel, 2));
+    CHECK(Fluent::ListViewIsSelected(&sel, 0));
+
+    // 虚拟化: 1000 项只画可见的一段, 并保留多选
+    ImGuiSelectionBasicStorage vsel;
+    VirtualSmokeCtx vc{ &vsel, 0, ImRect() };
+    int clicked_virtual = -1;
+    bool have_rect = false;
+    for (int frame = 0; frame < 10; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(vc.first.GetCenter().x, vc.first.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("lvv_click", ImVec2(20.0f, 20.0f), ImVec2(500.0f, 400.0f));
+        vc.drawn = 0;
+        const int hit = Fluent::ListViewVirtual("lvv", 1000, ImVec2(320.0f, 220.0f), &vsel, true, VirtualSmokeDraw, &vc);
+        if (hit >= 0) clicked_virtual = hit;
+        if (frame == 0 && vc.drawn > 0) have_rect = true;
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(have_rect);
+    CHECK(vc.drawn > 0 && vc.drawn < 200);
+    CHECK(clicked_virtual == 0);
+    CHECK(vsel.Contains((ImGuiID)0));
+}
+
+
+void TestExpanderSelectorRating()
+{
+    HeadlessCtx ctx(true);
+    ImRect header_r, bar_r, rating_r;
+    bool opened = false, seg_changed = false;
+    int seg = 0;
+    for (int frame = 0; frame < 16; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(header_r.GetCenter().x, header_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 5) io.AddMousePosEvent(bar_r.Min.x + bar_r.GetWidth() * 2.5f / 3.0f, bar_r.GetCenter().y);
+        if (frame == 6) io.AddMouseButtonEvent(0, true);
+        if (frame == 7) io.AddMouseButtonEvent(0, false);
+        if (frame == 9) { io.AddKeyEvent(ImGuiKey_LeftArrow, true); }
+        if (frame == 10) { io.AddKeyEvent(ImGuiKey_LeftArrow, false); }
+
+        ImGui::NewFrame();
+        TestWinBegin("exp_sel", ImVec2(20.0f, 20.0f), ImVec2(700.0f, 500.0f));
+        const bool exp_open = Fluent::BeginExpander("exp", "标题", "副标题", false, Fluent::Icon::Settings);
+        if (frame == 0)
+            header_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        if (exp_open)
+        {
+            opened = true;
+            Fluent::TextBody("内容");
+        }
+        Fluent::EndExpander();
+        const char* segs[] = { "一月", "二月", "三月" };
+        if (Fluent::SelectorBar("seg", segs, 3, &seg, true))
+            seg_changed = true;
+        if (frame == 4) // 展开面板打开后 SelectorBar 的位置会上移, 取展开后的矩形
+            bar_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(opened);
+    CHECK(seg_changed);
+    CHECK(seg == 1); // 先点第 3 段, 再按 LeftArrow 退到第 2 段
+    CHECK(header_r.GetWidth() > 20.0f);
+    CHECK(bar_r.GetWidth() > 20.0f);
+
+    // RatingControl: 半星, 点当前值清零
+    float val = 0.0f;
+    float after_first = -1.0f;
+    bool rating_changed = false;
+    ImVec2 target;
+    for (int frame = 0; frame < 16; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(target.x, target.y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 5) io.AddMousePosEvent(target.x, target.y);
+        if (frame == 6) io.AddMouseButtonEvent(0, true);
+        if (frame == 7) io.AddMouseButtonEvent(0, false);
+
+        ImGui::NewFrame();
+        TestWinBegin("rating_click", ImVec2(20.0f, 20.0f), ImVec2(500.0f, 300.0f));
+        if (Fluent::RatingControl("rating", &val, 5, true))
+            rating_changed = true;
+        if (frame == 0)
+        {
+            rating_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            const float cell = Fluent::Detail::Sc(20.0f) + Fluent::Detail::Sc(3.0f);
+            target = ImVec2(rating_r.Min.x + cell * 2.0f + cell * 0.25f, rating_r.GetCenter().y);
+        }
+        if (frame == 4)
+            after_first = val;
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK_NEAR(after_first, 2.5, 0.001);
+    CHECK_NEAR(val, 0.0, 0.001);
+    CHECK(rating_changed);
+}
+
+void TestRangeSliderAndTimePicker()
+{
+    HeadlessCtx ctx(true);
+    float vmin = 20.0f, vmax = 80.0f;
+    ImVec2 target;
+    bool changed = false;
+    for (int frame = 0; frame < 8; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(target.x, target.y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("range_click", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 300.0f));
+        ImGui::PushItemWidth(260.0f);
+        if (Fluent::RangeSlider("范围", &vmin, &vmax, 0.0f, 100.0f, "%.0f"))
+            changed = true;
+        ImGui::PopItemWidth();
+        if (frame == 0)
+        {
+            const ImRect r(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            const float thumb_r = Fluent::Detail::Sc(Fluent::g_metrics.SliderThumbRadius);
+            const float x0 = r.Min.x + thumb_r, x1 = r.Max.x - thumb_r;
+            target = ImVec2((x0 + x1) * 0.5f, r.GetCenter().y);
+        }
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(changed);
+    CHECK_NEAR(vmax, 80.0, 0.01);
+    CHECK_NEAR(vmin, 50.0, 1.0); // 点在中点, 两个滑块等距时选中左滑块
+    CHECK(vmin <= vmax);
+
+    // TimePicker 值夹取 + 打开弹层的冒烟
+    int hh = 99, mm = -5, ss = 70;
+    ImRect field_r;
+    for (int frame = 0; frame < 8; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(field_r.GetCenter().x, field_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("time_pick", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 400.0f));
+        ImGui::PushItemWidth(220.0f);
+        Fluent::TimePicker("时间", &hh, &mm, &ss);
+        ImGui::PopItemWidth();
+        if (frame == 0)
+            field_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(hh == 23 && mm == 0 && ss == 59);
+    CHECK(field_r.GetWidth() > 20.0f);
+}
+
+void TestToastMessageActions()
+{
+    HeadlessCtx ctx(true);
+    Fluent::ToastManager& tm = Fluent::Toasts();
+    tm.Clear();
+    tm.SetMaxVisible(4);
+
+    // 去重 key: 相同键复用同一条并重置停留时间
+    const ImGuiID a1 = tm.ShowEx("错误", "连接失败", Fluent::ToastVariant::Error, 5.0f, "重试", "err:connect");
+    const ImGuiID a2 = tm.ShowEx("错误", "连接失败", Fluent::ToastVariant::Error, 5.0f, "重试", "err:connect");
+    CHECK(a1 == a2);
+    CHECK(tm.Count() == 1);
+    tm.Clear();
+
+    // 定位操作按钮并点击
+    const ImGuiID id = tm.ShowEx("标题", "正文", Fluent::ToastVariant::Info, -1.0f, "撤销", "act");
+    ImVec2 target;
+    ImGuiID got_action = 0;
+    for (int frame = 0; frame < 18; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 8) io.AddMousePosEvent(target.x, target.y);
+        if (frame == 9) io.AddMouseButtonEvent(0, true);
+        if (frame == 10) io.AddMouseButtonEvent(0, false);
+
+        ImGui::NewFrame();
+        if (frame == 0)
+        {
+            const ImGuiViewport* vp = ImGui::GetMainViewport();
+            const ImVec2 anchor(-16.0f, -16.0f);
+            const float card_w = Fluent::Detail::Sc(Fluent::g_metrics.ToastWidth);
+            const float pad_x = Fluent::Detail::Sc(14.0f), pad_y = Fluent::Detail::Sc(10.0f);
+            const float close_w = Fluent::Detail::Sc(30.0f), strip_w = ImMax(2.0f, Fluent::Detail::Sc(3.0f));
+            const float text_w = card_w - pad_x * 2.0f - strip_w - close_w;
+            const float line_h = ImGui::GetTextLineHeight(); // 单行标题 + 单行正文
+            const float action_h = Fluent::Detail::Sc(28.0f) + Fluent::Detail::Sc(6.0f);
+            const float card_h = pad_y * 2.0f + line_h * 2.0f + action_h;
+            const ImVec2 rmax(vp->WorkPos.x + vp->WorkSize.x + anchor.x, vp->WorkPos.y + vp->WorkSize.y + anchor.y);
+            const float tpos_x = rmax.x - card_w + pad_x + strip_w;
+            const float ah = Fluent::Detail::Sc(28.0f);
+            const float aw = ImMin(text_w, ImGui::CalcTextSize("撤销").x + Fluent::Detail::Sc(22.0f));
+            target = ImVec2(tpos_x + aw * 0.5f, rmax.y - pad_y - ah + ah * 0.5f);
+        }
+        ImGuiID act = 0;
+        tm.Render(ImVec2(-16.0f, -16.0f), &act);
+        if (act != 0) got_action = act;
+        ImGui::Render();
+    }
+    CHECK(got_action == id);
+    tm.Clear();
+
+    // MessageBar: 同样测去重 + 操作按钮
+    Fluent::MessageBarManager& mb = Fluent::MessageBars();
+    mb.Clear();
+    mb.SetMaxVisible(3);
+    const ImGuiID b1 = mb.ShowEx("消息", "正文", Fluent::ToastVariant::Warning,
+                                 Fluent::MessageBarPosition::TopLeft, 5.0f, "查看", "m:dup");
+    const ImGuiID b2 = mb.ShowEx("消息", "正文", Fluent::ToastVariant::Warning,
+                                 Fluent::MessageBarPosition::TopLeft, 5.0f, "查看", "m:dup");
+    CHECK(b1 == b2);
+    CHECK(mb.Count() == 1);
+    mb.Clear();
+    const ImGuiID bid = mb.ShowEx("消息", "正文", Fluent::ToastVariant::Warning,
+                                  Fluent::MessageBarPosition::TopLeft, -1.0f, "查看", "m:act");
+    ImVec2 btarget;
+    ImGuiID baction = 0;
+    for (int frame = 0; frame < 18; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 8) io.AddMousePosEvent(btarget.x, btarget.y);
+        if (frame == 9) io.AddMouseButtonEvent(0, true);
+        if (frame == 10) io.AddMouseButtonEvent(0, false);
+
+        ImGui::NewFrame();
+        if (frame == 0)
+        {
+            const ImGuiViewport* vp = ImGui::GetMainViewport();
+            const float margin = Fluent::Detail::Sc(16.0f);
+            const float card_w = ImMin(Fluent::Detail::Sc(Fluent::g_metrics.ToastWidth),
+                                       ImMax(Fluent::Detail::Sc(160.0f), vp->WorkSize.x - margin * 2.0f));
+            const float pad = Fluent::Detail::Sc(12.0f);
+            const float strip_w = ImMax(2.0f, Fluent::Detail::Sc(3.0f));
+            const float icon_w = Fluent::Detail::Sc(20.0f), close_w = Fluent::Detail::Sc(28.0f);
+            const float gap_x = Fluent::Detail::Sc(8.0f);
+            const float text_w = card_w - pad * 2.0f - strip_w - icon_w - gap_x - close_w;
+            const float line_h = ImGui::GetTextLineHeight();
+            const float content_h = line_h * 2.0f + Fluent::Detail::Sc(2.0f);
+            const float ay = (vp->WorkPos.y + margin) + pad + content_h + Fluent::Detail::Sc(6.0f);
+            const float ax = (vp->WorkPos.x + margin) + strip_w + pad + icon_w + gap_x;
+            const float aw = ImMin(text_w, ImGui::CalcTextSize("查看").x + Fluent::Detail::Sc(22.0f));
+            const float ah = Fluent::Detail::Sc(28.0f);
+            btarget = ImVec2(ax + aw * 0.5f, ay + ah * 0.5f);
+        }
+        ImGuiID act = 0;
+        mb.Render(0.0f, &act);
+        if (act != 0) baction = act;
+        ImGui::Render();
+    }
+    CHECK(baction == bid);
+    mb.Clear();
+    tm.SetMaxVisible(4);
+    mb.SetMaxVisible(3);
+}
+
+void TestInputValidation()
+{
+    HeadlessCtx ctx(true);
+    char buf[16] = "abcdef";
+    bool changed = false;
+    for (int frame = 0; frame < 3; ++frame)
+    {
+        ImGui::NewFrame();
+        TestWinBegin("input_val", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 300.0f));
+        Fluent::InputTextOptions opts;
+        opts.char_limit = 4;
+        opts.status = Fluent::FieldStatus::Error;
+        opts.message = "最多 4 个字符";
+        if (Fluent::InputTextEx("名字", buf, sizeof(buf), opts))
+            changed = true;
+        Fluent::FieldMessage(Fluent::FieldStatus::Warning, "额外提示");
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(changed);
+    CHECK(strcmp(buf, "abcd") == 0); // 超过上限的部分在回调里删掉
+    CHECK(Fluent::FieldStatusColor(Fluent::FieldStatus::Error).x == Fluent::g_palette.Error.x);
+    CHECK(Fluent::FieldStatusColor(Fluent::FieldStatus::None).w == Fluent::g_palette.TextSecondary.w);
+
+    // 清除按钮
+    char buf2[16] = "hello";
+    ImRect clear_r;
+    bool cleared = false;
+    for (int frame = 0; frame < 9; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(clear_r.GetCenter().x, clear_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("input_clear", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 300.0f));
+        Fluent::InputTextOptions opts;
+        opts.clear_button = true;
+        if (Fluent::InputTextEx("可清空", buf2, sizeof(buf2), opts))
+            cleared = true;
+        if (frame == 0)
+            clear_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(cleared);
+    CHECK(buf2[0] == '\0');
+    CHECK(clear_r.GetWidth() > 5.0f);
+
+    // 密码显隐切换的冒烟
+    char pw[16] = "pw";
+    for (int frame = 0; frame < 3; ++frame)
+    {
+        ImGui::NewFrame();
+        TestWinBegin("input_pw", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 300.0f));
+        Fluent::InputTextOptions opts;
+        opts.flags = ImGuiInputTextFlags_Password;
+        opts.reveal_password = true;
+        Fluent::InputTextEx("密码", pw, sizeof(pw), opts);
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(strcmp(pw, "pw") == 0);
+}
+
+void TestNavTreeTable()
+{
+    HeadlessCtx ctx(true);
+    // NavItemEx: 点箭头只切换展开, 点行返回点击
+    ImRect row_r;
+    bool expanded = false, row_clicked = false;
+    for (int frame = 0; frame < 12; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1)
+        {
+            io.AddMousePosEvent(row_r.Min.x + Fluent::Detail::Sc(12.0f), row_r.GetCenter().y);
+        }
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 6)
+        {
+            io.AddMousePosEvent(row_r.Min.x + row_r.GetWidth() * 0.5f, row_r.GetCenter().y);
+        }
+        if (frame == 7) io.AddMouseButtonEvent(0, true);
+        if (frame == 8) io.AddMouseButtonEvent(0, false);
+
+        ImGui::NewFrame();
+        TestWinBegin("navitem", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 400.0f));
+        if (Fluent::NavItemEx("父项", Fluent::Icon::Folder, false, "3", 0, &expanded))
+            row_clicked = true;
+        if (frame == 0)
+            row_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        if (Fluent::BeginNavigationViewTop("navtop", 44.0f))
+        {
+            Fluent::NavTopItem("首页", Fluent::Icon::Home, true);
+            Fluent::NavTopItem("设置", Fluent::Icon::Settings, false);
+        }
+        Fluent::EndNavigationViewTop();
+        ImGui::PushItemWidth(200.0f);
+        char search[16] = "";
+        Fluent::NavSearchBox("navsearch", search, sizeof(search), "搜索");
+        ImGui::PopItemWidth();
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(expanded);
+    CHECK(row_clicked);
+    CHECK(row_r.GetWidth() > 20.0f);
+
+    // TreeNodeCheck: 点复选框翻转 checked、不改展开; 点行展开; TreeNodeAction 点击
+    bool checked = true, check_changed = false, open = false, action_clicked = false;
+    ImRect tree_r, action_r;
+    for (int frame = 0; frame < 14; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1)
+            io.AddMousePosEvent(tree_r.Min.x + Fluent::Detail::Sc(28.0f) + Fluent::Detail::Sc(9.0f), tree_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 5)
+            io.AddMousePosEvent(tree_r.Min.x + Fluent::Detail::Sc(120.0f), tree_r.GetCenter().y);
+        if (frame == 6) io.AddMouseButtonEvent(0, true);
+        if (frame == 7) io.AddMouseButtonEvent(0, false);
+        if (frame == 9) io.AddMousePosEvent(action_r.GetCenter().x, action_r.GetCenter().y);
+        if (frame == 10) io.AddMouseButtonEvent(0, true);
+        if (frame == 11) io.AddMouseButtonEvent(0, false);
+
+        ImGui::NewFrame();
+        TestWinBegin("tree_ext", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 400.0f));
+        bool frame_changed = false;
+        open = Fluent::TreeNodeCheck("树节点", &checked, false, &frame_changed);
+        if (frame_changed) check_changed = true;
+        if (frame == 0)
+            tree_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        if (Fluent::TreeNodeAction("树操作", Fluent::Icon::Edit, "编辑"))
+            action_clicked = true;
+        if (frame == 0)
+            action_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        if (open)
+            Fluent::TreePop();
+        Fluent::TriState tri = Fluent::TriState::Off;
+        if (Fluent::TreeNodeTriState("三态", &tri, false))
+            Fluent::TreePop();
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(check_changed);
+    CHECK(!checked);
+    CHECK(open); // 第二次点行后展开
+    CHECK(action_clicked);
+
+    // 表格: 可点击行 + 分页
+    ImRect table_row_r, next_r;
+    bool table_clicked = false;
+    int page = 0;
+    bool page_changed = false;
+    for (int frame = 0; frame < 12; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(table_row_r.GetCenter().x, table_row_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 6) io.AddMousePosEvent(next_r.GetCenter().x, next_r.GetCenter().y);
+        if (frame == 7) io.AddMouseButtonEvent(0, true);
+        if (frame == 8) io.AddMouseButtonEvent(0, false);
+
+        ImGui::NewFrame();
+        TestWinBegin("table_ext", ImVec2(20.0f, 20.0f), ImVec2(700.0f, 500.0f));
+        if (Fluent::BeginTable("tbl", 2, 0, ImVec2(360.0f, 0.0f)))
+        {
+            ImGui::TableSetupColumn("A");
+            ImGui::TableSetupColumn("B");
+            ImGui::TableHeadersRow();
+            ImGui::TableNextRow();
+            Fluent::TableRowTint(frame % 2 == 0, false);
+            if (Fluent::TableSelectableRow("row0", false))
+                table_clicked = true;
+            if (frame == 0)
+                table_row_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            ImGui::TableSetColumnIndex(0);
+            ImGui::TextUnformatted("甲");
+            ImGui::TableSetColumnIndex(1);
+            ImGui::TextUnformatted("乙");
+            Fluent::EndTable();
+        }
+        Fluent::TableState(Fluent::TableStateKind::Empty, "暂无数据");
+        if (Fluent::Pagination("pages", &page, 5))
+            page_changed = true;
+        if (frame == 0)
+            next_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(table_clicked);
+    CHECK(page_changed);
+    CHECK(page == 1);
+    CHECK(table_row_r.GetWidth() > 20.0f);
+    CHECK(next_r.GetWidth() > 5.0f);
+}
+
+void TestSettingsCardChipsCommandBar()
+{
+    HeadlessCtx ctx(true);
+    // SettingsCardToggle: 点右侧开关
+    bool value = false, card_changed = false;
+    ImVec2 toggle_target;
+    for (int frame = 0; frame < 8; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(toggle_target.x, toggle_target.y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("set_card", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 400.0f));
+        if (frame == 0)
+        {
+            // 卡片 = 窗口内容宽; 右侧开关在卡片右边内侧(卡片 padding 16/10 + 表格 cellpadding 4/2)
+            const ImVec2 card = ImGui::GetCursorScreenPos();
+            const float card_w = ImGui::GetContentRegionAvail().x;
+            const float toggle_w = Fluent::Detail::Sc(Fluent::g_metrics.SwitchW);
+            const float toggle_h = ImMax(Fluent::Detail::Sc(28.0f),
+                                         Fluent::Detail::Sc(Fluent::g_metrics.SwitchH) + Fluent::Detail::Sc(8.0f));
+            toggle_target = ImVec2(card.x + card_w - Fluent::Detail::Sc(16.0f) - Fluent::Detail::Sc(4.0f) - toggle_w * 0.5f,
+                                   card.y + Fluent::Detail::Sc(10.0f) + Fluent::Detail::Sc(2.0f) + toggle_h * 0.5f);
+        }
+        if (Fluent::SettingsCardToggle("set_toggle", "自动更新", "启动时检查更新", &value))
+            card_changed = true;
+        Fluent::SettingsCard("set_btn", "按钮行", "描述", "更改");
+        if (Fluent::BeginSettingsCard("set_custom", "自定义", "右侧控件"))
+            ImGui::TextUnformatted("控件");
+        Fluent::EndSettingsCard();
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(card_changed);
+    CHECK(value);
+
+    // Chip 删除按钮 + ChipInput 逗号/回车/Backspace
+    bool removed = false;
+    ImRect remove_r;
+    for (int frame = 0; frame < 8; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(remove_r.GetCenter().x, remove_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("chip_click", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 300.0f));
+        bool frame_removed = false;
+        Fluent::Chip("标签", false, true, &frame_removed);
+        if (frame_removed) removed = true;
+        if (frame == 0)
+            remove_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(removed);
+    CHECK(remove_r.GetWidth() > 5.0f);
+
+    Fluent::ChipInputState state;
+    ImVec2 edit_target;
+    bool chip_changed = false;
+    for (int frame = 0; frame < 16; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(edit_target.x, edit_target.y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 4) { io.AddInputCharacter('a'); io.AddInputCharacter('b'); io.AddInputCharacter('c'); io.AddInputCharacter(','); }
+        if (frame == 5) { io.AddInputCharacter('d'); io.AddInputCharacter('e'); io.AddInputCharacter('f'); }
+        if (frame == 6) io.AddKeyEvent(ImGuiKey_Enter, true);
+        if (frame == 7) io.AddKeyEvent(ImGuiKey_Enter, false);
+
+        ImGui::NewFrame();
+        TestWinBegin("chip_input", ImVec2(20.0f, 20.0f), ImVec2(500.0f, 300.0f));
+        if (frame == 0)
+        {
+            // chip 输入框内嵌子窗口: 内边距 6/4, 输入行高 = 字体高 + 2*pad_y
+            const ImVec2 cur = ImGui::GetCursorScreenPos();
+            // ChipInput 的 label 画在框上方(PreLabel), 子窗口从下一行开始
+            const ImVec2 child_pos(cur.x, cur.y + ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemSpacing.y);
+            const float chip_h = ImMax(Fluent::Detail::Sc(24.0f), ImGui::GetTextLineHeight() + Fluent::Detail::Sc(8.0f));
+            const float pad_y = ImMax(2.0f, (chip_h - ImGui::GetFontSize()) * 0.5f);
+            edit_target = ImVec2(child_pos.x + Fluent::Detail::Sc(6.0f) + Fluent::Detail::Sc(20.0f),
+                                 child_pos.y + Fluent::Detail::Sc(4.0f) + (ImGui::GetFontSize() * 0.5f + pad_y));
+        }
+        ImGui::PushItemWidth(320.0f);
+        if (Fluent::ChipInput("标签", &state, "输入后回车"))
+            chip_changed = true;
+        ImGui::PopItemWidth();
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(chip_changed);
+    CHECK(state.items.Size == 2); // 逗号收 abc, 回车收 def
+    CHECK(state.items.Size == 2 && strcmp(state.items[0].text, "abc") == 0);
+    CHECK(state.items.Size == 2 && strcmp(state.items[1].text, "def") == 0);
+
+    // 空输入按 Backspace 删掉最后一个 chip(仍保持输入焦点)
+    Fluent::ChipInputState state2;
+    Fluent::ChipItem item;
+    ImStrncpy(item.text, "删除", sizeof(item.text));
+    state2.items.push_back(item);
+    ImVec2 backspace_target;
+    for (int frame = 0; frame < 8; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(backspace_target.x, backspace_target.y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        if (frame == 4) io.AddKeyEvent(ImGuiKey_Backspace, true);
+        if (frame == 5) io.AddKeyEvent(ImGuiKey_Backspace, false);
+
+        ImGui::NewFrame();
+        TestWinBegin("chip_input_bs", ImVec2(20.0f, 20.0f), ImVec2(500.0f, 300.0f));
+        if (frame == 0)
+        {
+            const ImVec2 cur = ImGui::GetCursorScreenPos();
+            const ImVec2 child_pos(cur.x, cur.y + ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemSpacing.y);
+            const float chip_w = Fluent::ChipWidth("删除", true);
+            const float chip_h = ImMax(Fluent::Detail::Sc(24.0f), ImGui::GetTextLineHeight() + Fluent::Detail::Sc(8.0f));
+            const float pad_y = ImMax(2.0f, (chip_h - ImGui::GetFontSize()) * 0.5f);
+            backspace_target = ImVec2(child_pos.x + Fluent::Detail::Sc(6.0f) + chip_w + Fluent::Detail::Sc(4.0f) + Fluent::Detail::Sc(20.0f),
+                                      child_pos.y + Fluent::Detail::Sc(4.0f) + (ImGui::GetFontSize() * 0.5f + pad_y));
+        }
+        ImGui::PushItemWidth(320.0f);
+        Fluent::ChipInput("标签", &state2, "输入后回车");
+        ImGui::PopItemWidth();
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(state2.items.Size == 0);
+
+    // CommandBar: 窄栏自动溢出 + 点击第一个命令
+    Fluent::CommandBarItem cmds[6] = {
+        { "a", "打开", Fluent::Icon::Folder, false, true, false },
+        { "b", "保存", Fluent::Icon::Save, false, true, false },
+        { "c", "刷新", Fluent::Icon::Refresh, false, true, false },
+        { "d", "复制", Fluent::Icon::Copy, false, true, false },
+        { "e", "粘贴", Fluent::Icon::Paste, false, true, false },
+        { "f", "删除", Fluent::Icon::Delete, true, true, false },
+    };
+    ImVec2 bar_start, bar_avail;
+    ImVec2 target;
+    int hidden = 0, clicked_cmd = -1;
+    for (int frame = 0; frame < 8; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(target.x, target.y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("cmdbar", ImVec2(20.0f, 20.0f), ImVec2(230.0f, 300.0f));
+        if (frame == 0)
+        {
+            bar_start = ImGui::GetCursorScreenPos();
+            bar_avail = ImGui::GetContentRegionAvail();
+            target = ImVec2(bar_start.x + Fluent::Detail::Sc(4.0f) + Fluent::Detail::Sc(26.0f),
+                            bar_start.y + Fluent::Detail::Sc(20.0f));
+        }
+        const int hit = Fluent::CommandBar("cmd", cmds, 6, true, &hidden);
+        if (hit >= 0) clicked_cmd = hit;
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(clicked_cmd == 0);
+    CHECK(hidden > 0);
+    (void)bar_avail;
+}
+
+void TestMiscNewWidgets()
+{
+    HeadlessCtx ctx(true);
+    // PipsPager: 点第三个圆点
+    int idx = 0;
+    bool pip_changed = false;
+    ImRect pips_r;
+    ImVec2 target;
+    for (int frame = 0; frame < 8; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(target.x, target.y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("pips", ImVec2(20.0f, 20.0f), ImVec2(500.0f, 200.0f));
+        if (Fluent::PipsPager("pips", &idx, 4, false, 5))
+            pip_changed = true;
+        if (frame == 0)
+        {
+            pips_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            const float pip = Fluent::Detail::Sc(8.0f), active = Fluent::Detail::Sc(20.0f);
+            const float gap = Fluent::Detail::Sc(6.0f);
+            target = ImVec2(pips_r.Min.x + active + gap + pip + gap + pip * 0.5f, pips_r.GetCenter().y);
+        }
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(pip_changed);
+    CHECK(idx == 2);
+    CHECK(pips_r.GetWidth() > 20.0f);
+
+    // RepeatButton: 按住期间多次返回 true
+    int presses = 0;
+    ImRect btn_r;
+    for (int frame = 0; frame < 24; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(btn_r.GetCenter().x, btn_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 22) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("repeat", ImVec2(20.0f, 20.0f), ImVec2(500.0f, 200.0f));
+        if (Fluent::RepeatButton("重复", Fluent::ButtonVariant::Standard, 0.05f, 0.05f))
+            presses++;
+        if (frame == 0)
+            btn_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(presses >= 4);
+
+    // Splitter: 拖动竖直分隔条改变两侧尺寸
+    float s1 = 100.0f, s2 = 200.0f;
+    ImRect sp_r;
+    for (int frame = 0; frame < 10; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 1) io.AddMousePosEvent(sp_r.GetCenter().x, sp_r.GetCenter().y);
+        if (frame == 2) io.AddMouseButtonEvent(0, true);
+        if (frame == 3) io.AddMousePosEvent(sp_r.GetCenter().x + 30.0f, sp_r.GetCenter().y);
+        if (frame == 4) io.AddMousePosEvent(sp_r.GetCenter().x + 50.0f, sp_r.GetCenter().y);
+        if (frame == 5) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("splitter", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 300.0f));
+        Fluent::Splitter("sp", Fluent::SplitterAxis::Vertical, 6.0f, &s1, &s2, 40.0f, 40.0f);
+        if (frame == 0)
+            sp_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK_NEAR(s1 + s2, 300.0, 0.01);
+    CHECK(s1 > 120.0f);
+
+    // TeachingTip: Esc 关闭并把 is_open 置 false
+    bool tip_open = true, tip_action = false;
+    for (int frame = 0; frame < 8; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 2) io.AddKeyEvent(ImGuiKey_Escape, true);
+        if (frame == 3) io.AddKeyEvent(ImGuiKey_Escape, false);
+        ImGui::NewFrame();
+        TestWinBegin("tip_host", ImVec2(20.0f, 20.0f), ImVec2(700.0f, 500.0f));
+        if (Fluent::TeachingTip("tip", &tip_open, "提示标题", "提示正文", ImVec2(300.0f, 250.0f), "知道了", "关闭"))
+            tip_action = true;
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(!tip_open);
+    (void)tip_action;
+
+    // Tabs: "+" 按钮式标签可点击
+    bool add_clicked = false;
+    ImRect add_r;
+    ImVec2 add_target;
+    for (int frame = 0; frame < 9; ++frame)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (frame == 2) io.AddMousePosEvent(add_target.x, add_target.y);
+        if (frame == 3) io.AddMouseButtonEvent(0, true);
+        if (frame == 4) io.AddMouseButtonEvent(0, false);
+        ImGui::NewFrame();
+        TestWinBegin("tabs_ext", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 400.0f));
+        if (Fluent::BeginTabBar("tabs", ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_TabListPopupButton))
+        {
+            if (Fluent::BeginTabItemDirty("第一页", true))
+            {
+                Fluent::TextBody("内容");
+                Fluent::EndTabItem();
+            }
+            if (Fluent::BeginTabItemDirty("第二页", false))
+            {
+                Fluent::TextBody("内容 2");
+                Fluent::EndTabItem();
+            }
+            if (Fluent::TabBarAddButton("新建标签"))
+                add_clicked = true;
+            if (frame == 1)
+            {
+                add_r = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+                add_target = add_r.GetCenter();
+            }
+            Fluent::TabBarTrailingButton("...", "更多");
+            Fluent::EndTabBar();
+        }
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(add_clicked);
+    CHECK(add_r.GetWidth() > 5.0f);
+}
+
+
+void TestTeachingTipClosedDoesNotLeakWindowData()
+{
+    HeadlessCtx ctx(true);
+    ImGui::NewFrame();
+    TestWinBegin("tip_leak", ImVec2(20.0f, 20.0f), ImVec2(500.0f, 400.0f));
+    const ImVec2 expect_pos = ImGui::GetCursorScreenPos();
+    const float expect_w = ImGui::GetContentRegionAvail().x;
+    bool open = false;
+    Fluent::TeachingTip("tip_closed", &open, "标题", "正文", ImVec2(300.0f, 200.0f), "好的");
+    const ImVec2 after = ImGui::GetCursorScreenPos();
+    CHECK(fabsf(after.x - expect_pos.x) < 0.01f && fabsf(after.y - expect_pos.y) < 0.01f);
+    if (ImGui::BeginChild("tip_leak_child", ImVec2(0.0f, 0.0f)))
+    {
+        CHECK(fabsf(ImGui::GetWindowWidth() - expect_w) < 2.0f);
+        CHECK(fabsf(ImGui::GetWindowPos().x - expect_pos.x) < 1.0f);
+        ImGui::EndChild();
+    }
+    else
+    {
+        ImGui::EndChild();
+    }
+    ImGui::End();
+    ImGui::Render();
+}
+
+
+void TestMenuFlyoutSizing()
+{
+    HeadlessCtx ctx(true);
+    float row_w = 0.0f, row_h = 0.0f, expect_w = 0.0f, expect_h = 0.0f;
+    for (int frame = 0; frame < 4; ++frame)
+    {
+        ImGui::NewFrame();
+        TestWinBegin("menu_size", ImVec2(20.0f, 20.0f), ImVec2(500.0f, 300.0f));
+        ImGui::OpenPopup("menu_size_popup");
+        if (Fluent::BeginPopup("menu_size_popup"))
+        {
+            Fluent::MenuItemIcon("复制", Fluent::Icon::Copy, "Ctrl+C");
+            if (frame == 1)
+            {
+                const ImVec2 s = ImGui::GetItemRectSize();
+                row_w = s.x;
+                row_h = s.y;
+                expect_w = Fluent::Detail::Sc(200.0f) - 0.5f;
+                expect_h = Fluent::Detail::Sc(32.0f) - 0.5f;
+            }
+            Fluent::EndPopup();
+        }
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(row_w >= expect_w);
+    CHECK(row_h >= expect_h);
+}
+
+
+void TestMenuMinWidthForAllItems()
+{
+    HeadlessCtx ctx(true);
+    float popup_w = 0.0f, expect_w = 0.0f;
+    for (int frame = 0; frame < 5; ++frame)
+    {
+        ImGui::NewFrame();
+        TestWinBegin("menu_min", ImVec2(20.0f, 20.0f), ImVec2(600.0f, 400.0f));
+        ImGui::OpenPopup("menu_min_popup");
+        if (Fluent::BeginPopup("menu_min_popup"))
+        {
+            Fluent::MenuItem("打开", "Ctrl+O");
+            if (frame >= 2)
+            {
+                popup_w = ImGui::GetWindowSize().x;
+                expect_w = Fluent::Detail::Sc(200.0f) - 2.0f;
+            }
+            Fluent::EndPopup();
+        }
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(popup_w >= expect_w);
+}
+
 // ==================================================================== 入口 ====
 
 int main(int, char**)
@@ -1860,6 +3121,21 @@ int main(int, char**)
     Run("message bar queue",       TestMessageBarQueue);
     Run("message bar layering",    TestMessageBarLayering);
     Run("dialog flow",             TestDialogFlow);
+    Run("new widgets smoke",       TestNewWidgetsSmoke);
+    Run("info bar clicks",         TestInfoBarClicks);
+    Run("split button clicks",     TestSplitButtonClicks);
+    Run("image & person",          TestImageAndPersonPicture);
+    Run("list view interaction",   TestListViewInteraction);
+    Run("expander selector rating", TestExpanderSelectorRating);
+    Run("range slider & time",     TestRangeSliderAndTimePicker);
+    Run("toast/message actions",   TestToastMessageActions);
+    Run("input validation",        TestInputValidation);
+    Run("nav tree table",          TestNavTreeTable);
+    Run("settings card/chips/bar", TestSettingsCardChipsCommandBar);
+    Run("misc new widgets",        TestMiscNewWidgets);
+    Run("teaching tip no leak",    TestTeachingTipClosedDoesNotLeakWindowData);
+    Run("menu flyout sizing",      TestMenuFlyoutSizing);
+    Run("menu min width all",      TestMenuMinWidthForAllItems);
 
     printf("%d checks, %d failed\n", g_checks, g_fails);
     if (g_fails == 0)

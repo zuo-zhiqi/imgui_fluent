@@ -88,18 +88,41 @@ void NavPaneTitle(const char* title)
     PopText();
 }
 
-bool NavItem(const char* label, ImWchar glyph, bool selected)
+bool NavItemEx(const char* label, ImWchar glyph, bool selected, const char* badge, int indent, bool* expanded)
 {
     const float h = Sc(kNavRowH);
     char id_buf[256];
     HiddenId(id_buf, IM_COUNTOF(id_buf), "fluent_nav", label);
-    const bool clicked = ImGui::InvisibleButton(id_buf, ImVec2(ImGui::GetContentRegionAvail().x, h), ImGuiButtonFlags_EnableNav);
+    const bool raw_clicked = ImGui::InvisibleButton(id_buf, ImVec2(ImGui::GetContentRegionAvail().x, h), ImGuiButtonFlags_EnableNav);
     const ImGuiID id = ImGui::GetID(id_buf);
+    const bool clicked = raw_clicked;
+    const float indent_x = Sc(ImMax(indent, 0) * 16.0f);
+    const ImRect row_rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    const float chev_hit_w = (expanded != nullptr && !s_nav_compact) ? Sc(24.0f) : 0.0f;
+    bool toggle_click = false;
+    if (raw_clicked && expanded != nullptr && !s_nav_compact)
+    {
+        const float mx = ImGui::GetMousePos().x;
+        if (mx >= row_rect.Min.x + indent_x && mx <= row_rect.Min.x + indent_x + chev_hit_w)
+            toggle_click = true;
+    }
+    if (toggle_click)
+        *expanded = !*expanded;
+    // 键盘: 展开项在获得焦点后可用左右键折叠/展开(不占用回车/空格, 它们仍然激活条目)
+    if (expanded != nullptr && ImGui::IsItemFocused())
+    {
+        ImGui::SetKeyOwner(ImGuiKey_LeftArrow, id);
+        ImGui::SetKeyOwner(ImGuiKey_RightArrow, id);
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, true)) *expanded = true;
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, true))  *expanded = false;
+    }
     const float ah = EaseAnim(Mix2(id, 1), (ImGui::IsItemHovered() && !ImGui::IsItemActive()) ? 1.0f : 0.0f);
     const float ap = EaseAnim(Mix2(id, 2), ImGui::IsItemActive() ? 1.0f : 0.0f);
     const float as = EaseAnim(Mix2(id, 3), selected ? 1.0f : 0.0f);
+    const float ae = expanded != nullptr ? EaseAnim(Mix2(id, 4), *expanded ? 1.0f : 0.0f) : 0.0f;
 
     const ImRect r(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    const float content_x = r.Min.x + indent_x + chev_hit_w;
     const float rounding = Sc(g_metrics.CornerRadius);
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
@@ -109,7 +132,7 @@ bool NavItem(const char* label, ImWchar glyph, bool selected)
     {
         const float bar_h = ImMax(Sc(14.0f), h * 0.42f) * as;
         const float bar_w = ImMax(2.0f, Sc(3.0f));
-        const ImVec2 b0(r.Min.x + Sc(1.0f), r.GetCenter().y - bar_h * 0.5f);
+        const ImVec2 b0(content_x + Sc(1.0f), r.GetCenter().y - bar_h * 0.5f);
         dl->AddRectFilled(b0, ImVec2(b0.x + bar_w, b0.y + bar_h), U32(WithAlpha(g_palette.Accent, as)), bar_w * 0.5f);
     }
 
@@ -126,8 +149,8 @@ bool NavItem(const char* label, ImWchar glyph, bool selected)
         }
         else
         {
-            ir = ImRect(ImVec2(r.Min.x + Sc(kIconPadL), r.Min.y),
-                        ImVec2(r.Min.x + Sc(kIconPadL) + Sc(24.0f), r.Max.y));
+            ir = ImRect(ImVec2(content_x + Sc(kIconPadL), r.Min.y),
+                        ImVec2(content_x + Sc(kIconPadL) + Sc(24.0f), r.Max.y));
         }
         DrawIconGlyph(ir, glyph, U32(text_col), icon_sz);
     }
@@ -138,12 +161,40 @@ bool NavItem(const char* label, ImWchar glyph, bool selected)
         PushText(selected ? TextVariant::BodyStrong : TextVariant::Body);
         const ImVec2 tsz = ImGui::CalcTextSize(label, nullptr, true);
         ImGui::PushStyleColor(ImGuiCol_Text, text_col);
-        ImGui::RenderText(ImVec2(r.Min.x + (glyph != 0 ? Sc(40.0f) : Sc(16.0f)), r.GetCenter().y - tsz.y * 0.5f), label, nullptr, true);
+        ImGui::RenderText(ImVec2(content_x + (glyph != 0 ? Sc(40.0f) : Sc(16.0f)), r.GetCenter().y - tsz.y * 0.5f), label, nullptr, true);
         ImGui::PopStyleColor();
         PopText();
     }
 
-    return clicked;
+    if (!s_nav_compact)
+    {
+        if (expanded != nullptr)
+        {
+            const ImVec2 c(r.Min.x + indent_x + Sc(12.0f), r.GetCenter().y);
+            const float arrow_box = Sc(18.0f);
+            DrawExpandChevron(ImRect(ImVec2(c.x - arrow_box * 0.5f, c.y - arrow_box * 0.5f),
+                                     ImVec2(c.x + arrow_box * 0.5f, c.y + arrow_box * 0.5f)),
+                              ae, U32(text_col),
+                              ImGui::GetStyle().FontSizeBase * (g_metrics.IconSize / 16.0f));
+        }
+        if (badge != nullptr && badge[0] != '\0')
+        {
+            const float tw = ImGui::CalcTextSize(badge).x;
+            const float bh = Sc(18.0f);
+            const float bw = tw + Sc(12.0f);
+            const ImVec2 bmin(r.Max.x - Sc(10.0f) - bw, r.GetCenter().y - bh * 0.5f);
+            const ImVec2 bmax(bmin.x + bw, bmin.y + bh);
+            dl->AddRectFilled(bmin, bmax, U32(g_palette.Accent), bh * 0.5f);
+            dl->AddText(ImVec2(bmin.x + Sc(6.0f), bmin.y + (bh - ImGui::GetTextLineHeight()) * 0.5f),
+                        U32(g_palette.TextOnAccent), badge);
+        }
+    }
+    return clicked && !toggle_click;
+}
+
+bool NavItem(const char* label, ImWchar glyph, bool selected)
+{
+    return NavItemEx(label, glyph, selected, nullptr, 0, nullptr);
 }
 
 void NavPaneFooter(int rows)
@@ -152,6 +203,119 @@ void NavPaneFooter(int rows)
     const float y = ImGui::GetWindowHeight() - need;
     if (y > ImGui::GetCursorPosY())
         ImGui::SetCursorPosY(y);
+}
+
+namespace {
+const char* kNavTopFirstKey = "##fluent_navtop_first";
+
+void NavTopNextItem()
+{
+    ImGuiStorage* st = ImGui::GetStateStorage();
+    const ImGuiID key = ImGui::GetID(kNavTopFirstKey);
+    if (!st->GetBool(key, true))
+        ImGui::SameLine(0.0f, Sc(4.0f));
+    st->SetBool(key, false);
+}
+} // namespace
+
+bool BeginNavigationViewTop(const char* id, float height)
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Sc(8.0f), Sc(4.0f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, Sc(g_metrics.CornerRadius));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, ImMax(1.0f, Sc(1.0f)));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, g_palette.CardBackground);
+    ImGui::PushStyleColor(ImGuiCol_Border, g_palette.CardBorder);
+    const bool visible = ImGui::BeginChild(id, ImVec2(0.0f, Sc(height)),
+        ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
+        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::GetStateStorage()->SetBool(ImGui::GetID(kNavTopFirstKey), true);
+    return visible;
+}
+
+void EndNavigationViewTop()
+{
+    ImGui::EndChild();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+}
+
+bool NavTopItem(const char* label, ImWchar glyph, bool selected)
+{
+    NavTopNextItem();
+    const float pad = Sc(12.0f);
+    const float icon_sz = Sc(g_metrics.IconSize);
+    const ImVec2 tsz = ImGui::CalcTextSize(label ? label : "", nullptr, true);
+    const float gap = (glyph != 0 && tsz.x > 0.0f) ? Sc(6.0f) : 0.0f;
+    const float w = pad * 2.0f + (glyph != 0 ? icon_sz : 0.0f) + gap + tsz.x;
+    const float h = ImMax(Sc(32.0f), tsz.y + Sc(8.0f));
+    char id_buf[256];
+    HiddenId(id_buf, IM_COUNTOF(id_buf), "fluent_navtop", label);
+    const bool clicked = ImGui::InvisibleButton(id_buf, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
+    const ImGuiID id = ImGui::GetID(id_buf);
+    const float ah = EaseAnim(Mix2(id, 1), (ImGui::IsItemHovered() && !ImGui::IsItemActive()) ? 1.0f : 0.0f);
+    const float ap = EaseAnim(Mix2(id, 2), ImGui::IsItemActive() ? 1.0f : 0.0f);
+    const float as = EaseAnim(Mix2(id, 3), selected ? 1.0f : 0.0f);
+    const ImRect r(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    const float rounding = Sc(g_metrics.CornerRadius);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(r.Min, r.Max, U32(Mix(Mix(ImVec4(0, 0, 0, 0), g_palette.SubtleHover, ah), g_palette.SubtlePressed, ap)), rounding);
+    const ImVec4 txt = Mix(g_palette.TextSecondary, g_palette.TextPrimary, ImMax(as, ah));
+    float x = r.Min.x + pad;
+    if (glyph != 0)
+    {
+        const ImRect ir(ImVec2(x, r.GetCenter().y - icon_sz * 0.5f), ImVec2(x + icon_sz, r.GetCenter().y + icon_sz * 0.5f));
+        DrawIconGlyph(ir, glyph, U32(txt), ImGui::GetStyle().FontSizeBase * (g_metrics.IconSize / 16.0f));
+        x += icon_sz + gap;
+    }
+    if (label != nullptr && label[0] != '\0')
+    {
+        if (selected) PushText(TextVariant::BodyStrong);
+        dl->AddText(ImVec2(x, r.GetCenter().y - tsz.y * 0.5f), U32(txt), label);
+        if (selected) PopText();
+    }
+    if (as > 0.01f)
+    {
+        const float bw = ImMax(Sc(18.0f), w * 0.35f) * as;
+        const float bh = ImMax(2.0f, Sc(3.0f));
+        const float bx = r.GetCenter().x - bw * 0.5f;
+        dl->AddRectFilled(ImVec2(bx, r.Max.y - bh), ImVec2(bx + bw, r.Max.y), U32(WithAlpha(g_palette.Accent, as)), bh);
+    }
+    if (ImGui::IsItemFocused())
+        DrawFocusRingAt(r, rounding);
+    return clicked;
+}
+
+bool NavSearchBox(const char* id, char* buf, size_t buf_size, const char* hint)
+{
+    PreLabel(id);
+    if (buf == nullptr || buf_size == 0)
+        return false;
+    char id_buf[256];
+    HiddenId(id_buf, IM_COUNTOF(id_buf), "fluent_navsearch", id);
+    ImGui::PushID(id_buf);
+    const float w = ImMax(ImGui::CalcItemWidth(), Sc(160.0f));
+    const float pad_y = ImMax(4.0f, (Sc(30.0f) - ImGui::GetFontSize()) * 0.5f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, Sc(g_metrics.CornerRadius));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, ImMax(1.0f, Sc(1.0f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(Sc(28.0f), pad_y));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, g_palette.ControlFill);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, g_palette.ControlFillHover);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, g_palette.ControlFill);
+    ImGui::PushStyleColor(ImGuiCol_Border, g_palette.ControlBorder);
+    ImGui::SetNextItemWidth(w);
+    const bool changed = ImGui::InputTextWithHint("##search", hint ? hint : "", buf, buf_size);
+    const ImRect r(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    const bool focused = ImGui::IsItemFocused();
+    ImGui::PopStyleColor(4);
+    ImGui::PopStyleVar(3);
+    // 放大镜画在输入框左侧预留的 padding 区
+    const float side = Sc(g_metrics.IconSize);
+    const ImRect ir(ImVec2(r.Min.x + Sc(9.0f), r.GetCenter().y - side * 0.5f),
+                    ImVec2(r.Min.x + Sc(9.0f) + side, r.GetCenter().y + side * 0.5f));
+    DrawIconGlyph(ir, Icon::Search, U32(focused ? g_palette.TextPrimary : g_palette.TextSecondary),
+                  ImGui::GetStyle().FontSizeBase * (g_metrics.IconSize / 16.0f));
+    ImGui::PopID();
+    return changed;
 }
 
 } // namespace Fluent

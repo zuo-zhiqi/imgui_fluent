@@ -22,7 +22,7 @@ void DrawHomePage()
         if (Fluent::SubtleButton("通知与对话框"))
             g_demo.nav_page = 5;
         ImGui::SameLine();
-        Fluent::TextCaption("C++17 · Dear ImGui 1.93 docking · 38 组控件");
+        Fluent::TextCaption("C++17 · Dear ImGui 1.93 docking · 57 组控件");
     }
     Fluent::EndCard();
 
@@ -33,6 +33,7 @@ void DrawHomePage()
         Fluent::TextSubtitle("怎么逛");
         Fluent::TextBody("· “全部控件”页把全部控件按类别一次列全, 包含每种变体和主要状态。");
         Fluent::TextBody("· “组件 / 输入 / 视图 / 扩展”页按桌面应用的常见场景分组展示。");
+        Fluent::TextBody("· “新增控件”页演示 InfoBar、SplitButton、ListView、RatingControl、RangeSlider、TimePicker、Chips、SettingsCard、CommandBar、TeachingTip 等新增控件。");
         Fluent::TextBody("· “通知与设置”页演示 Toast、MessageBar、对话框和 JSON 设置持久化。");
         Fluent::TextBody("· 内容区顶部菜单的“视图 → 深色模式”和外观卡片可随时切换主题。");
     }

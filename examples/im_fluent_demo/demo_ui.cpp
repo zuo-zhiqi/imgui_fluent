@@ -57,6 +57,8 @@ void DrawFluentDemo()
     DemoMark("nav-extended");
     if (Fluent::NavItem("全部控件", 0xE71D, g_demo.nav_page == 7)) g_demo.nav_page = 7;
     DemoMark("nav-all");
+    if (Fluent::NavItem("新增控件", Fluent::Icon::Add, g_demo.nav_page == 8)) g_demo.nav_page = 8;
+    DemoMark("nav-new");
     if (Fluent::NavItem("通知与设置", Fluent::Icon::Info, g_demo.nav_page == 5)) g_demo.nav_page = 5;
     DemoMark("nav-notifications");
     Fluent::NavPaneFooter(1);
@@ -108,6 +110,7 @@ void DrawFluentDemo()
     case 5: DrawNotificationsPage(); break;
     case 6: DrawExtendedPage(); break;
     case 7: DrawAllControlsPage(); break;
+    case 8: DrawNewControlsPage(); break;
     default: break;
     }
 

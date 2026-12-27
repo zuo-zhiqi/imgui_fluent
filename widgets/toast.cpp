@@ -109,16 +109,52 @@ void ToastManager::SyncContext()
 
 ImGuiID ToastManager::Show(const char* title, const char* body, ToastVariant variant, float duration)
 {
+    return ShowEx(title, body, variant, duration, nullptr, nullptr);
+}
+
+ImGuiID ToastManager::ShowEx(const char* title, const char* body, ToastVariant variant, float duration,
+                             const char* action_label, const char* dedup_key, ImWchar glyph)
+{
     SyncContext();
     static ImGuiID s_seq = 0;
+    if (dedup_key && dedup_key[0] != '\0')
+    {
+        for (int i = 0; i < Items.Size; ++i)
+        {
+            if (!Items[i].closing && strcmp(Items[i].dedup_key, dedup_key) == 0)
+            {
+                ToastEntry e = Items[i];
+                Items.erase(&Items[i]);
+                ImStrncpy(e.title, title ? title : "", IM_COUNTOF(e.title));
+                ImStrncpy(e.body, body ? body : "", IM_COUNTOF(e.body));
+                ImStrncpy(e.action_label, action_label ? action_label : "", IM_COUNTOF(e.action_label));
+                Utf8Truncate(e.title);
+                Utf8Truncate(e.body);
+                Utf8Truncate(e.action_label);
+                e.variant = variant;
+                e.icon_glyph = glyph;
+                e.remain = duration;
+                e.closing = false;
+                e.hovered = false;
+                if (e.anim < 0.35f) e.anim = 0.35f;
+                Items.push_back(e);
+                return e.id;
+            }
+        }
+    }
     ToastEntry e;
     memset(&e, 0, sizeof(e));
     e.id = ++s_seq;
     ImStrncpy(e.title, title ? title : "", IM_COUNTOF(e.title));
     ImStrncpy(e.body, body ? body : "", IM_COUNTOF(e.body));
+    ImStrncpy(e.action_label, action_label ? action_label : "", IM_COUNTOF(e.action_label));
+    ImStrncpy(e.dedup_key, dedup_key ? dedup_key : "", IM_COUNTOF(e.dedup_key));
     Utf8Truncate(e.title);
     Utf8Truncate(e.body);
+    Utf8Truncate(e.action_label);
+    Utf8Truncate(e.dedup_key);
     e.variant = variant;
+    e.icon_glyph = glyph;
     e.remain = duration;
     e.anim = 0.0f;
     Items.push_back(e);
@@ -161,9 +197,10 @@ static ImVec4 VariantColor(ToastVariant v)
     }
 }
 
-ImGuiID ToastManager::Render(const ImVec2& anchor)
+ImGuiID ToastManager::Render(const ImVec2& anchor, ImGuiID* out_action)
 {
     SyncContext();
+    if (out_action) *out_action = 0;
     if (Items.empty())
         return 0;
 
@@ -213,16 +250,20 @@ ImGuiID ToastManager::Render(const ImVec2& anchor)
         // 字体压栈后才能用当前字体量行高/宽度
         ImGui::PushFont(body_font, body_size);
         const float line_h = ImGui::GetTextLineHeight();
+        const float icon_extra = e.icon_glyph != 0 ? Sc(20.0f) + Sc(8.0f) : 0.0f;
+        const float entry_text_w = ImMax(Sc(40.0f), text_w - icon_extra);
         const char* tl[8] = {};
         const char* bl[16] = {};
-        int t_lines = WrapTextLines(e.title, text_w, tl, 8);
-        int b_lines = WrapTextLines(e.body,  text_w, bl, 16);
+        int t_lines = WrapTextLines(e.title, entry_text_w, tl, 8);
+        int b_lines = WrapTextLines(e.body,  entry_text_w, bl, 16);
         t_lines = ImMin(t_lines, (int)IM_COUNTOF(tl));
         b_lines = ImMin(b_lines, (int)IM_COUNTOF(bl));
         ImGui::PopFont();
 
+        const bool has_action = e.action_label[0] != '\0';
+        const float action_h = has_action ? Sc(28.0f) + Sc(6.0f) : 0.0f;
         const float card_h = pad_y * 2.0f + t_lines * line_h
-                           + (b_lines > 0 ? (float)b_lines * line_h : 0.0f);
+                           + (b_lines > 0 ? (float)b_lines * line_h : 0.0f) + action_h;
         const ImVec2 pos(right - card_w + (1.0f - a) * Sc(28.0f), cur_y - card_h);
         cur_y -= card_h + gap;
 
@@ -257,13 +298,20 @@ ImGuiID ToastManager::Render(const ImVec2& anchor)
         {
             // 整卡命中区: 点任意处即"激活"这条通知并让它退出
             ImGui::SetCursorScreenPos(r.Min);
-            const bool card_hit = ImGui::InvisibleButton("##fluent_toast_hit", r.Max - r.Min, ImGuiButtonFlags_EnableNav);
+            const bool card_hit = ImGui::InvisibleButton("##fluent_toast_hit", r.Max - r.Min, ImGuiButtonFlags_EnableNav | ImGuiButtonFlags_AllowOverlap);
             e.hovered = ImGui::IsItemHovered();
 
             ImGui::SetCursorScreenPos(ImVec2(r.Max.x - close_w, r.Min.y + Sc(4.0f)));
             const bool close_hit = IconButton(Icon::Cancel, NULL, ImVec2(close_w, close_w));
 
             const ImVec2 tpos(r.Min.x + pad_x + strip_w, r.Min.y + pad_y);
+            if (e.icon_glyph != 0)
+            {
+                const float is = Sc(20.0f);
+                DrawIconGlyph(ImRect(ImVec2(tpos.x, tpos.y - Sc(2.0f)), ImVec2(tpos.x + is, tpos.y - Sc(2.0f) + is)),
+                              e.icon_glyph, U32(WithAlpha(VariantColor(e.variant), a)), ImGui::GetStyle().FontSizeBase * 1.05f);
+            }
+            const float text_x = tpos.x + icon_extra;
             ImGui::PushFont(body_font, body_size);
             const ImU32 c_title = U32(WithAlpha(Mix(g_palette.TextSecondary, VariantColor(e.variant), 0.85f), a));
             for (int k = 0; k < t_lines; k++)
@@ -272,7 +320,7 @@ ImGuiID ToastManager::Render(const ImVec2& anchor)
                 const char* en = (k + 1 < t_lines) ? tl[k + 1] : e.title + strlen(e.title);
                 // 行尾可能停在换行符上, AddText 会画出控制字符, 手动收缩
                 while (en > b && (en[-1] == '\n' || en[-1] == ' ')) en--;
-                dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(tpos.x, tpos.y + k * ImGui::GetTextLineHeight()), c_title, b, en);
+                dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(text_x, tpos.y + k * ImGui::GetTextLineHeight()), c_title, b, en);
             }
             if (b_lines > 0)
             {
@@ -284,12 +332,46 @@ ImGuiID ToastManager::Render(const ImVec2& anchor)
                     const char* b = bl[k];
                     const char* en = (k + 1 < b_lines) ? bl[k + 1] : end;
                     while (en > b && (en[-1] == '\n' || en[-1] == ' ')) en--;
-                    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(tpos.x, y0 + k * ImGui::GetTextLineHeight()), c_body, b, en);
+                    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(text_x, y0 + k * ImGui::GetTextLineHeight()), c_body, b, en);
                 }
             }
             ImGui::PopFont();
 
-            if (card_hit && !close_hit)
+            bool action_hit = false;
+            if (has_action)
+            {
+                const float ah = Sc(28.0f);
+                const float aw = ImMin(text_w, ImGui::CalcTextSize(e.action_label).x + Sc(22.0f));
+                const float ay = r.Max.y - pad_y - ah;
+                const float body_bottom = tpos.y + t_lines * ImGui::GetTextLineHeight()
+                                        + (b_lines > 0 ? b_lines * ImGui::GetTextLineHeight() : 0.0f);
+                const float btn_y = ImMax(ay, body_bottom + Sc(6.0f));
+                ImGui::SetCursorScreenPos(ImVec2(text_x, btn_y));
+                action_hit = ImGui::InvisibleButton("##toast_action", ImVec2(aw, ah), ImGuiButtonFlags_EnableNav);
+                const ImGuiID aid = ImGui::GetID("##toast_action");
+                const float aah = EaseAnim(Mix2(aid, 1), (ImGui::IsItemHovered() && !ImGui::IsItemActive()) ? 1.0f : 0.0f);
+                const float aap = EaseAnim(Mix2(aid, 2), ImGui::IsItemActive() ? 1.0f : 0.0f);
+                const ImRect ar(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+                const float br = Sc(g_metrics.CornerRadius);
+                const ImVec4 bg = Mix(Mix(WithAlpha(VariantColor(e.variant), 0.10f), WithAlpha(VariantColor(e.variant), 0.20f), aah),
+                                      WithAlpha(VariantColor(e.variant), 0.30f), aap);
+                dl->AddRectFilled(ar.Min, ar.Max, U32(WithAlpha(bg, bg.w * a)), br);
+                dl->AddRect(ar.Min + ImVec2(0.5f, 0.5f), ar.Max - ImVec2(0.5f, 0.5f),
+                            U32(WithAlpha(VariantColor(e.variant), 0.45f * a)), br, 0, ImMax(1.0f, Sc(1.0f)));
+                const ImVec2 atsz = ImGui::CalcTextSize(e.action_label);
+                dl->AddText(ImVec2(ar.GetCenter().x - atsz.x * 0.5f, ar.GetCenter().y - atsz.y * 0.5f),
+                            U32(WithAlpha(g_palette.TextPrimary, a)), e.action_label);
+                if (ImGui::IsItemFocused())
+                    DrawFocusRingAt(ar, br);
+            }
+
+            if (action_hit)
+            {
+                if (out_action) *out_action = e.id;
+                clicked_id = e.id;
+                e.closing = true;
+            }
+            else if (card_hit && !close_hit)
             {
                 clicked_id = e.id;
                 e.closing = true;
@@ -319,6 +401,12 @@ ToastManager& Toasts()
 ImGuiID ShowToast(const char* title, const char* body, ToastVariant variant, float duration)
 {
     return Toasts().Show(title, body, variant, duration);
+}
+
+ImGuiID ShowToastEx(const char* title, const char* body, ToastVariant variant, float duration,
+                    const char* action_label, const char* dedup_key, ImWchar glyph)
+{
+    return Toasts().ShowEx(title, body, variant, duration, action_label, dedup_key, glyph);
 }
 
 } // namespace Fluent

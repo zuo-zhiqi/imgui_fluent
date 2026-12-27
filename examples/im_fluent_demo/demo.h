@@ -106,6 +106,7 @@ void DrawSettingsPage();
 void DrawNotificationsPage();
 void DrawExtendedPage();
 void DrawAllControlsPage();
+void DrawNewControlsPage();
 
 // 多个页面复用的卡片
 void DrawAppearanceCard();

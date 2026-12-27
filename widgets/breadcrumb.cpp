@@ -107,17 +107,17 @@ int BreadcrumbBar(const char* str_id, const char* const* items, int count)
 
     if (more_clicked)
         ImGui::OpenPopup("##crumbs_more");
-    if (collapsed && ImGui::BeginPopup("##crumbs_more"))
+    if (collapsed && Fluent::BeginPopup("##crumbs_more"))
     {
         for (int i = 1; i < count - 2; i++)
         {
-            if (ImGui::Selectable(items[i]))
+            if (Fluent::MenuItem(items[i]))
             {
                 result = i;
                 ImGui::CloseCurrentPopup();
             }
         }
-        ImGui::EndPopup();
+        Fluent::EndPopup();
     }
 
     ImGui::PopID();

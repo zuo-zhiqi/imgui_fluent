@@ -69,7 +69,7 @@ static bool StepRepeat(ImGuiID id, bool held)
 
 // 通用 NumberBox 布局: [输入框] [上/下按钮列]
 static bool NumberBoxCore(const char* label, double* v, double step, double v_min, double v_max,
-                          bool is_int, const char* fmt)
+                          bool is_int, const char* fmt, FieldStatus status, const char* message)
 {
     PreLabel(label);
     char id_buf[256];
@@ -154,25 +154,36 @@ static bool NumberBoxCore(const char* label, double* v, double step, double v_mi
     dl->AddLine(ImVec2(fm.x + Sc(1.0f), fm.y - h), ImVec2(fm.x + Sc(1.0f), fm.y), U32(g_palette.ControlBorder), ImMax(1.0f, Sc(1.0f)));
     dl->AddLine(ImVec2(fm.x + Sc(2.0f), fm.y - half), ImVec2(right, fm.y - half), U32(g_palette.ControlBorder), ImMax(1.0f, Sc(1.0f)));
     const float cr = Sc(g_metrics.CornerRadius);
-    dl->AddLine(ImVec2(fp.x + cr, fm.y - 1.0f), ImVec2(right - cr, fm.y - 1.0f), U32(g_palette.ControlBorderBottom), ImMax(1.0f, Sc(1.0f)));
-    if (field_focused)
+    if (status != FieldStatus::None)
+    {
         dl->AddLine(ImVec2(fp.x + cr, fm.y - Sc(2.0f) + 0.5f), ImVec2(right - cr, fm.y - Sc(2.0f) + 0.5f),
-                    U32(g_palette.Accent), ImMax(1.5f, Sc(2.0f)));
+                    U32(FieldStatusColor(status)), ImMax(1.5f, Sc(2.0f)));
+    }
+    else
+    {
+        dl->AddLine(ImVec2(fp.x + cr, fm.y - 1.0f), ImVec2(right - cr, fm.y - 1.0f), U32(g_palette.ControlBorderBottom), ImMax(1.0f, Sc(1.0f)));
+        if (field_focused)
+            dl->AddLine(ImVec2(fp.x + cr, fm.y - Sc(2.0f) + 0.5f), ImVec2(right - cr, fm.y - Sc(2.0f) + 0.5f),
+                        U32(g_palette.Accent), ImMax(1.5f, Sc(2.0f)));
+    }
+    FieldMessage(status, message);
     return changed;
 }
 
-bool NumberFloat(const char* label, float* v, float step, float v_min, float v_max, const char* fmt)
+bool NumberFloat(const char* label, float* v, float step, float v_min, float v_max, const char* fmt,
+                 FieldStatus status, const char* message)
 {
     double dv = *v;
-    const bool changed = NumberBoxCore(label, &dv, step, v_min, v_max, false, fmt);
+    const bool changed = NumberBoxCore(label, &dv, step, v_min, v_max, false, fmt, status, message);
     if (changed) *v = (float)dv;
     return changed;
 }
 
-bool NumberInt(const char* label, int* v, int step, int v_min, int v_max)
+bool NumberInt(const char* label, int* v, int step, int v_min, int v_max,
+               FieldStatus status, const char* message)
 {
     double dv = *v;
-    const bool changed = NumberBoxCore(label, &dv, step, v_min, v_max, true, "%d");
+    const bool changed = NumberBoxCore(label, &dv, step, v_min, v_max, true, "%d", status, message);
     if (changed) *v = (int)dv;
     return changed;
 }

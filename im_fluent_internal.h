@@ -105,11 +105,26 @@ int WrapTextLines(const char* text, float wrap_w, const char** out_starts, int m
 
 void DrawBottomBorder(ImDrawList* dl, const ImRect& r, float rounding, ImU32 col, float weight = 1.0f);
 void DrawFocusRing(const ImRect& r, float rounding);
+// 不检查 IsItemFocused 的焦点环绘制: 调用方已自行判断某个非"最后一项"的按钮获得焦点时使用。
+void DrawFocusRingAt(const ImRect& r, float rounding);
+
+// 覆盖层控件(在 Dummy 占好的区域上叠按钮)画完后恢复布局光标: 先把 CursorMaxPos 推到目标
+// 位置再 SetCursorScreenPos, 避免 ImGui 的 "SetCursorPos to extend window boundaries" 断言。
+inline void RestoreCursorAfterOverlay(const ImVec2& pos)
+{
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    window->DC.CursorMaxPos.x = ImMax(window->DC.CursorMaxPos.x, pos.x);
+    window->DC.CursorMaxPos.y = ImMax(window->DC.CursorMaxPos.y, pos.y);
+    ImGui::SetCursorScreenPos(pos);
+}
 
 // 居中画一个图标字形。优先用图标字体的字形; 字体缺失(或字体里没有该码点)时画矢量简图,
 // 而不是让 ImGui 把私有区码点退化成 '?' 方框。r 是图标可占用的区域, font_size 是字体路径
 // 使用的字号(矢量退化按它和 r 的短边取一个比例, 不会撑满整个控件)。
 void DrawIconGlyph(const ImRect& r, ImWchar glyph, ImU32 col, float font_size);
+// 展开/折叠箭头: anim=0 向右(ChevronRight), anim=1 向下(ChevronDown), 中间交叉淡入。
+// 使用图标字体(缺失时走 DrawIconVector 的宽人字形退化), 与分页/IconButton 的箭头观感一致。
+void DrawExpandChevron(const ImRect& r, float anim, ImU32 col, float font_size);
 
 void PreLabel(const char* label); // 标签置于控件上方(WinUI Header 模式)
 

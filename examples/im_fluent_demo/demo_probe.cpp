@@ -23,6 +23,7 @@ const ProbeKey kProbeKeys[] = {
     { "nav-views",         "导航: 视图" },
     { "nav-extended",      "导航: 扩展" },
     { "nav-all",           "导航: 全部控件" },
+    { "nav-new",           "导航: 新增控件" },
     { "nav-notifications", "导航: 通知与设置" },
     { "nav-settings",      "导航: 设置" },
     { "switch-dark",       "外观: 深色模式开关" },

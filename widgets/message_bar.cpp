@@ -59,17 +59,55 @@ void SlideOffset(MessageBarPosition pos, float k, float* dx, float* dy)
 ImGuiID MessageBarManager::Show(const char* title, const char* body, ToastVariant variant,
                                 MessageBarPosition position, float duration)
 {
+    return ShowEx(title, body, variant, position, duration, nullptr, nullptr);
+}
+
+ImGuiID MessageBarManager::ShowEx(const char* title, const char* body, ToastVariant variant,
+                                  MessageBarPosition position, float duration,
+                                  const char* action_label, const char* dedup_key, ImWchar glyph)
+{
     SyncContext();
     static ImGuiID s_seq = 0;
+    if (dedup_key && dedup_key[0] != '\0')
+    {
+        for (int i = 0; i < Items.Size; ++i)
+        {
+            if (!Items[i].closing && strcmp(Items[i].dedup_key, dedup_key) == 0)
+            {
+                MessageBarEntry e = Items[i];
+                Items.erase(&Items[i]);
+                ImStrncpy(e.title, title ? title : "", IM_COUNTOF(e.title));
+                ImStrncpy(e.body, body ? body : "", IM_COUNTOF(e.body));
+                ImStrncpy(e.action_label, action_label ? action_label : "", IM_COUNTOF(e.action_label));
+                Utf8Truncate(e.title);
+                Utf8Truncate(e.body);
+                Utf8Truncate(e.action_label);
+                e.variant = variant;
+                e.position = position;
+                e.icon_glyph = glyph;
+                e.remain = duration;
+                e.closing = false;
+                e.hovered = false;
+                if (e.anim < 0.35f) e.anim = 0.35f;
+                Items.push_back(e);
+                return e.id;
+            }
+        }
+    }
     MessageBarEntry e;
     memset(&e, 0, sizeof(e));
     e.id = ++s_seq;
     ImStrncpy(e.title, title ? title : "", IM_COUNTOF(e.title));
     ImStrncpy(e.body, body ? body : "", IM_COUNTOF(e.body));
+    ImStrncpy(e.action_label, action_label ? action_label : "", IM_COUNTOF(e.action_label));
+    ImStrncpy(e.dedup_key, dedup_key ? dedup_key : "", IM_COUNTOF(e.dedup_key));
     Utf8Truncate(e.title);
     Utf8Truncate(e.body);
+    Utf8Truncate(e.action_label);
+    Utf8Truncate(e.dedup_key);
     e.variant = variant;
     e.position = position;
+    e.icon_glyph = glyph;
     e.remain = duration;
     Items.push_back(e);
 
@@ -107,9 +145,10 @@ void MessageBarManager::SyncContext()
     }
 }
 
-ImGuiID MessageBarManager::Render(float top_inset)
+ImGuiID MessageBarManager::Render(float top_inset, ImGuiID* out_action)
 {
     SyncContext();
+    if (out_action) *out_action = 0;
     if (Items.empty())
         return 0;
 
@@ -175,7 +214,9 @@ ImGuiID MessageBarManager::Render(float top_inset)
 
         const float content_h = (float)t_lines * title_lh + (float)b_lines * body_lh +
                                 (t_lines > 0 && b_lines > 0 ? Sc(2.0f) : 0.0f);
-        const float card_h = pad * 2.0f + content_h;
+        const bool has_action = e.action_label[0] != '\0';
+        const float action_h = has_action ? Sc(28.0f) + Sc(6.0f) : 0.0f;
+        const float card_h = pad * 2.0f + content_h + action_h;
 
         const int slot = (int)e.position;
         float x;
@@ -251,7 +292,7 @@ ImGuiID MessageBarManager::Render(float top_inset)
         const float text_x = r.Min.x + strip_w + pad + icon_w + gap_x;
         DrawGlyph(ImVec2(r.Min.x + strip_w + pad + icon_w * 0.5f,
                          r.Min.y + pad + title_lh * 0.5f),
-                  BarGlyph(e.variant), base * 0.95f, strip_col);
+                  e.icon_glyph != 0 ? e.icon_glyph : BarGlyph(e.variant), base * 0.95f, strip_col);
 
         ImGui::PushFont(title_font, base);
         for (int k = 0; k < t_lines; k++)
@@ -286,13 +327,44 @@ ImGuiID MessageBarManager::Render(float top_inset)
         if (open)
         {
             ImGui::SetCursorScreenPos(r.Min);
-            const bool card_hit = ImGui::InvisibleButton("##bar_hit", r.GetSize(), ImGuiButtonFlags_EnableNav);
+            const bool card_hit = ImGui::InvisibleButton("##bar_hit", r.GetSize(), ImGuiButtonFlags_EnableNav | ImGuiButtonFlags_AllowOverlap);
             e.hovered = ImGui::IsItemHovered();
 
             ImGui::SetCursorScreenPos(ImVec2(r.Max.x - close_w - Sc(4.0f), r.Min.y + Sc(6.0f)));
             const bool close_hit = IconButton(Icon::Cancel, NULL, ImVec2(close_w, close_w));
 
-            if (close_hit || (card_hit && !close_hit))
+            bool action_hit = false;
+            if (has_action)
+            {
+                const float ah = Sc(28.0f);
+                const float aw = ImMin(text_w, ImGui::CalcTextSize(e.action_label).x + Sc(22.0f));
+                const float ay = r.Min.y + pad + content_h + Sc(6.0f);
+                ImGui::SetCursorScreenPos(ImVec2(text_x, ay));
+                action_hit = ImGui::InvisibleButton("##bar_action", ImVec2(aw, ah), ImGuiButtonFlags_EnableNav);
+                const ImGuiID aid = ImGui::GetID("##bar_action");
+                const float aah = EaseAnim(Mix2(aid, 1), (ImGui::IsItemHovered() && !ImGui::IsItemActive()) ? 1.0f : 0.0f);
+                const float aap = EaseAnim(Mix2(aid, 2), ImGui::IsItemActive() ? 1.0f : 0.0f);
+                const ImRect ar(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+                const float br = Sc(g_metrics.CornerRadius);
+                const ImVec4 abg = Mix(Mix(WithAlpha(BarVariantColor(e.variant), 0.10f), WithAlpha(BarVariantColor(e.variant), 0.20f), aah),
+                                       WithAlpha(BarVariantColor(e.variant), 0.30f), aap);
+                dl->AddRectFilled(ar.Min, ar.Max, U32(WithAlpha(abg, abg.w * a)), br);
+                dl->AddRect(ar.Min + ImVec2(0.5f, 0.5f), ar.Max - ImVec2(0.5f, 0.5f),
+                            U32(WithAlpha(BarVariantColor(e.variant), 0.45f * a)), br, 0, ImMax(1.0f, Sc(1.0f)));
+                const ImVec2 atsz = ImGui::CalcTextSize(e.action_label);
+                dl->AddText(ImVec2(ar.GetCenter().x - atsz.x * 0.5f, ar.GetCenter().y - atsz.y * 0.5f),
+                            U32(WithAlpha(g_palette.TextPrimary, a)), e.action_label);
+                if (ImGui::IsItemFocused())
+                    DrawFocusRingAt(ar, br);
+            }
+
+            if (action_hit)
+            {
+                if (out_action) *out_action = e.id;
+                clicked_id = e.id;
+                e.closing = true;
+            }
+            else if (close_hit || (card_hit && !close_hit))
             {
                 e.closing = true;
                 clicked_id = e.id;
@@ -320,6 +392,13 @@ ImGuiID ShowMessageBar(const char* title, const char* body, ToastVariant variant
                        MessageBarPosition position, float duration)
 {
     return MessageBars().Show(title, body, variant, position, duration);
+}
+
+ImGuiID ShowMessageBarEx(const char* title, const char* body, ToastVariant variant,
+                         MessageBarPosition position, float duration, const char* action_label,
+                         const char* dedup_key, ImWchar glyph)
+{
+    return MessageBars().ShowEx(title, body, variant, position, duration, action_label, dedup_key, glyph);
 }
 
 } // namespace Fluent

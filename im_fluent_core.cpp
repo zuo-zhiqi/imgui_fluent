@@ -233,15 +233,20 @@ void DrawBottomBorder(ImDrawList* dl, const ImRect& r, float rounding, ImU32 col
 
 // 键盘/手柄导航焦点框。鼠标点击后 ImGui 同样会把焦点给控件, 因此必须再看
 // io.NavVisible(仅键盘/手柄导航时为 true), 否则点一下就会套一圈白框。
-void DrawFocusRing(const ImRect& r, float rounding)
+void DrawFocusRingAt(const ImRect& r, float rounding)
 {
-    if (!ImGui::GetIO().NavVisible || !ImGui::IsItemFocused())
-        return;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float t = ImMax(1.0f, Sc(2.0f));
     const float gap = ImMax(1.0f, Sc(1.0f));
     dl->AddRect(r.Min - ImVec2(t + gap, t + gap), r.Max + ImVec2(t + gap, t + gap),
                 U32(g_palette.FocusBorder), rounding + t + gap, 0, t);
+}
+
+void DrawFocusRing(const ImRect& r, float rounding)
+{
+    if (!ImGui::GetIO().NavVisible || !ImGui::IsItemFocused())
+        return;
+    DrawFocusRingAt(r, rounding);
 }
 
 // 图标字体缺失时的矢量退化。码点来自 fluent_icons.h 的常用字形(以及各控件内部使用的
@@ -436,6 +441,16 @@ void DrawIconGlyph(const ImRect& r, ImWchar glyph, ImU32 col, float font_size)
     const float ui_scale = (ImGui::GetStyle().FontSizeBase > 0.0f)
         ? (ImGui::GetFontSize() / ImGui::GetStyle().FontSizeBase) : 1.0f;
     DrawIconVector(r, glyph, col, font_size * ui_scale);
+}
+
+void DrawExpandChevron(const ImRect& r, float anim, ImU32 col, float font_size)
+{
+    const float a = ImClamp(anim, 0.0f, 1.0f);
+    const ImVec4 c = ImGui::ColorConvertU32ToFloat4(col);
+    if (a < 0.995f)
+        DrawIconGlyph(r, Icon::ChevronRight, U32(WithAlpha(c, c.w * (1.0f - a))), font_size);
+    if (a > 0.005f)
+        DrawIconGlyph(r, Icon::ChevronDown, U32(WithAlpha(c, c.w * a)), font_size);
 }
 
 // 标签置于控件上方(WinUI Header 模式)
@@ -812,6 +827,22 @@ const char* AutoIconFont()
 #endif
 }
 
+// Noto CJK 的 .ttc 是合集文件: face 0=JP / 1=KR / 2=SC / 3=TC。ImGui 默认取 FontNo=0,
+// 会拿到日文字形; 某些汉字(如"复")在 JP face 里的字形明显偏窄, 和简体中文混排很难看。
+// 识别到 Noto CJK 合集时显式选简体中文 face。
+int PreferredCjkFontNo(const char* path)
+{
+    if (path == nullptr)
+        return 0;
+    const size_t n = strlen(path);
+    const bool is_ttc = n >= 4 && (strcmp(path + n - 4, ".ttc") == 0 || strcmp(path + n - 4, ".TTC") == 0);
+    if (!is_ttc)
+        return 0;
+    if (strstr(path, "NotoSansCJK") != nullptr || strstr(path, "NotoSerifCJK") != nullptr)
+        return 2; // Noto CJK TTC: JP, KR, SC, TC, HK
+    return 0;
+}
+
 } // namespace
 
 bool LoadFonts(const FontConfig& cfg)
@@ -845,7 +876,9 @@ bool LoadFonts(const FontConfig& cfg)
     if (main_font == nullptr && cjk_path != nullptr)
     {
         // 没有拉丁字体可用时, 直接把中文字体当主字体(仍比退化回内置点阵字体好看)
-        main_font = try_add(atlas, cjk_path, nullptr, cjk_ranges);
+        ImFontConfig cjk_main_cfg;
+        cjk_main_cfg.FontNo = PreferredCjkFontNo(cjk_path);
+        main_font = try_add(atlas, cjk_path, &cjk_main_cfg, cjk_ranges);
         main_is_cjk = main_font != nullptr;
     }
     // 先记下主字体, 再以 MergeMode 往它(上一个加入的字体)里补中文字形
@@ -853,6 +886,7 @@ bool LoadFonts(const FontConfig& cfg)
     {
         ImFontConfig merge_cfg;
         merge_cfg.MergeMode = true; // 合并进上一个加载的字体，仅补齐中文字形
+        merge_cfg.FontNo = PreferredCjkFontNo(cjk_path); // .ttc 合集里选简体中文 face
         try_add(atlas, cjk_path, &merge_cfg, cjk_ranges);
     }
     g_font_regular = main_font;
@@ -862,6 +896,7 @@ bool LoadFonts(const FontConfig& cfg)
     {
         ImFontConfig merge_cfg;
         merge_cfg.MergeMode = true;
+        merge_cfg.FontNo = PreferredCjkFontNo(cjk_path);
         try_add(atlas, cjk_path, &merge_cfg, cjk_ranges);
     }
     g_font_semibold = bold_font;
