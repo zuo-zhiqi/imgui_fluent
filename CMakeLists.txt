@@ -7,7 +7,7 @@
 #   4) 仍然没有                                        -> 报错
 #
 # 独立使用(本仓库根目录就是库根):
-#   cmake -S . -B build -DFLUENT_BUILD_TESTS=ON -DFLUENT_BUILD_DEMO=ON
+#   cmake -S . -B build/linux -DFLUENT_BUILD_TESTS=ON -DFLUENT_BUILD_DEMO=ON   (Windows 用 build/win)
 #
 # 嵌进已有工程:
 #   add_subdirectory(path/to/fluent)

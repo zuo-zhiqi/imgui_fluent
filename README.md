@@ -63,14 +63,17 @@ FetchContent 拉取 `v1.93.0-docking` → 报错。只需要 `#include "im_fluen
 
 ## 构建与自检
 
+构建目录统一放在 `build/` 下: `build/win`(Windows)、`build/linux`(Linux Release)、
+`build/linux-debug`(Linux Debug)。CMake 缓存不能跨平台/生成器复用, 换平台或生成器时删掉对应子目录重配。
+
 Windows(MinGW / MSVC):
 
 ```powershell
 # 在仓库根目录执行
-cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_TESTS=ON -DFLUENT_BUILD_DEMO=ON
-cmake --build build -j 8
-ctest --test-dir build --output-on-failure      # 550 项断言, 无需窗口/GPU
-build/im_fluent_demo/im_fluent_demo.exe         # Win32 + DX11 演示程序
+cmake -S . -B build/win -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_TESTS=ON -DFLUENT_BUILD_DEMO=ON
+cmake --build build/win -j 8
+ctest --test-dir build/win --output-on-failure      # 550 项断言, 无需窗口/GPU
+build/win/im_fluent_demo/im_fluent_demo.exe         # Win32 + DX11 演示程序
 
 # 视觉回归(真截图、真像素, 不抢焦点不动光标)
 powershell -File tools/capture_visuals.ps1 -OutDir .\visual_captures
@@ -81,18 +84,25 @@ Linux(演示程序走 SDL2 + OpenGL 3; 只建库和 headless 测试则不需要 
 
 ```bash
 # Ubuntu/Debian 先装演示程序依赖: sudo apt install libsdl2-dev libgl1-mesa-dev
-cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
+cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
       -DFLUENT_BUILD_TESTS=ON -DFLUENT_BUILD_DEMO=ON
-cmake --build build-linux -j 8
-ctest --test-dir build-linux --output-on-failure      # 550 项断言, 无需窗口/GPU
-build-linux/im_fluent_demo/im_fluent_demo             # 需要 X11/Wayland 显示与 OpenGL 3
+cmake --build build/linux -j 8
+ctest --test-dir build/linux --output-on-failure      # 550 项断言, 无需窗口/GPU
+build/linux/im_fluent_demo/im_fluent_demo             # 需要 X11/Wayland 显示与 OpenGL 3
 ```
 
 CMake 按平台自动选择演示程序后端: Windows 是 Win32 + DirectX 11, 其他平台是 SDL2 + OpenGL 3。
 `tools/*.ps1` 的截图/像素/交互脚本仍然只支持 Windows, 但 Linux 下可选参数与探针行为一致。
+Linux 主机上装了 MinGW 时也可以交叉编译 Windows 版:
+
+```bash
+cmake -S . -B build/win -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-toolchain.cmake \
+      -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_TESTS=ON -DFLUENT_BUILD_DEMO=ON
+cmake --build build/win -j 8      # 产出 build/win/im_fluent_demo/im_fluent_demo.exe
+```
 
 换 MSVC 就把生成器留给 CMake 自己选(Visual Studio), 但要注意它是多配置的:
-`cmake --build build --config Release`, `ctest --test-dir build -C Release`。
+`cmake --build build/win --config Release`, `ctest --test-dir build/win -C Release`。
 详见[上手指南](docs/zh-CN/getting-started.md)的方式 B。
 
 ## 目录
@@ -109,6 +119,7 @@ CMake 按平台自动选择演示程序后端: Windows 是 Win32 + DirectX 11, �
 | `examples/im_fluent_demo/` | 演示程序: Windows 用 Win32 + DirectX 11, 其他平台用 SDL2 + OpenGL 3(可被脚本驱动) |
 | `tests/fluent_tests.cpp` | 无渲染后端的 headless 单元测试, 挂进 `ctest` |
 | `tools/*.ps1` | 截图 / 像素比对 / 交互冒烟三个 PowerShell 脚本 |
+| `cmake/mingw-w64-toolchain.cmake` | Linux 上用 MinGW 交叉编译 Windows 演示程序的可选工具链 |
 | `docs/zh-CN/` | 中文文档: 上手、API 总览、演示程序说明 |
 
 ## 文档

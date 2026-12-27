@@ -8,6 +8,13 @@
 
 ## [未发布]
 
+### 变更
+
+- **构建目录统一**: 所有构建产物归到 `build/` 的子目录: `build/win`(Windows)、`build/linux`
+  (Linux Release)、`build/linux-debug`(Linux Debug); 根目录不再并列放 `build`/`build-linux*`
+  (它们本来也都被 `.gitignore` 忽略)。新增 `cmake/mingw-w64-toolchain.cmake` 供 Linux 上用 MinGW
+  交叉编译 Windows 演示程序; README/docs/CI/`tools/visual_lib.ps1` 的默认路径同步更新。
+
 ### 新增
 
 - **跨平台演示程序**: `im_fluent_demo` 新增非 Windows 的 SDL2 + OpenGL 3 后端

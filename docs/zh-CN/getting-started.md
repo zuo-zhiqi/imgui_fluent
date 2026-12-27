@@ -53,27 +53,30 @@ MSVC 下库内会加 `/utf-8`(源码里有大量中文字面量), 你自己的 t
 
 ### 方式 B: 直接配本仓库
 
+构建目录统一放在 `build/` 下: `build/win`(Windows)、`build/linux`(Linux Release)、
+`build/linux-debug`(Linux Debug)。CMake 缓存不能跨平台/生成器复用, 换平台或生成器时删掉对应子目录重配。
+
 ```powershell
 # 在仓库根目录执行
 # MinGW: 机器上装了 VS 时, 不给 -G 会默认选 Visual Studio 生成器, 所以这里必须写全
-cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release `
+cmake -S . -B build/win -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release `
       -DFLUENT_BUILD_DEMO=ON -DFLUENT_BUILD_TESTS=ON
-cmake --build build -j 8
-ctest --test-dir build --output-on-failure
+cmake --build build/win -j 8
+ctest --test-dir build/win --output-on-failure
 
 # MSVC: 不指定 -G 时 CMake 选 Visual Studio 生成器, 它是多配置的 —— CMAKE_BUILD_TYPE 会被忽略,
 # 配置改在 build 步用 --config 给; 不需要先进 "Developer Command Prompt", MSBuild 自己找工具集
-cmake -S . -B build -DFLUENT_BUILD_DEMO=ON -DFLUENT_BUILD_TESTS=ON
-cmake --build build --config Release -j 8
-ctest --test-dir build -C Release --output-on-failure
+cmake -S . -B build/win -DFLUENT_BUILD_DEMO=ON -DFLUENT_BUILD_TESTS=ON
+cmake --build build/win --config Release -j 8
+ctest --test-dir build/win -C Release --output-on-failure
 ```
 
-多配置生成器的产物带一层配置目录: `build/Release/fluent_tests.exe`、
-`build/im_fluent_demo/Release/im_fluent_demo.exe`。单配置的 MinGW 路线没有这一层:
+多配置生成器的产物带一层配置目录: `build/win/Release/fluent_tests.exe`、
+`build/win/im_fluent_demo/Release/im_fluent_demo.exe`。单配置的 MinGW 路线没有这一层:
 
 ```text
-build/fluent_tests.exe
-build/im_fluent_demo/im_fluent_demo.exe
+build/win/fluent_tests.exe
+build/win/im_fluent_demo/im_fluent_demo.exe
 ```
 
 两个开关默认都是 `OFF`, 只库本身不需要它们。父目录里没有 Dear ImGui 源码也没关系, 默认会
@@ -83,11 +86,20 @@ Linux 下直接配本仓库(演示程序走 SDL2 + OpenGL 3; 只建库/测试不
 
 ```bash
 sudo apt install libsdl2-dev libgl1-mesa-dev     # Debian/Ubuntu
-cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
+cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
       -DFLUENT_BUILD_DEMO=ON -DFLUENT_BUILD_TESTS=ON
-cmake --build build-linux -j 8
-ctest --test-dir build-linux --output-on-failure
-build-linux/im_fluent_demo/im_fluent_demo
+cmake --build build/linux -j 8
+ctest --test-dir build/linux --output-on-failure
+build/linux/im_fluent_demo/im_fluent_demo
+```
+
+需要 Debug 版时换一个同平台目录: `-B build/linux-debug -DCMAKE_BUILD_TYPE=Debug`。
+在 Linux 上交叉编译 Windows 版用 `cmake/mingw-w64-toolchain.cmake`(需要 `mingw-w64`):
+
+```bash
+cmake -S . -B build/win -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-toolchain.cmake \
+      -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_DEMO=ON -DFLUENT_BUILD_TESTS=ON
+cmake --build build/win -j 8
 ```
 
 ### 方式 C: 不用 CMake 的 MSVC 直编

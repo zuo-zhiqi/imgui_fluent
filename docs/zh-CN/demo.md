@@ -11,9 +11,9 @@ SDL2 + OpenGL 3(界面代码与命令行完全共用), 一页不落地展示库�
 
 ```powershell
 # 在仓库根目录执行, MinGW
-cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_DEMO=ON
-cmake --build build -j 8
-build/im_fluent_demo/im_fluent_demo.exe
+cmake -S . -B build/win -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_DEMO=ON
+cmake --build build/win -j 8
+build/win/im_fluent_demo/im_fluent_demo.exe
 
 # MSVC(不用 CMake 的话; 该脚本假设本仓库位于一份 Dear ImGui 源码树内)
 cd examples/im_fluent_demo
@@ -24,9 +24,9 @@ Linux / macOS:
 
 ```bash
 # Ubuntu/Debian: sudo apt install libsdl2-dev libgl1-mesa-dev
-cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_DEMO=ON
-cmake --build build-linux -j 8
-build-linux/im_fluent_demo/im_fluent_demo
+cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_DEMO=ON
+cmake --build build/linux -j 8
+build/linux/im_fluent_demo/im_fluent_demo
 ```
 
 Linux 下 `--size` / `--pos` 使用 SDL 窗口坐标(逻辑点); 其余参数(页面/主题/探针/自动退出)含义不变。
@@ -127,7 +127,7 @@ Linux 下 `--size` / `--pos` 使用 SDL 窗口坐标(逻辑点); 其余参数(�
 用法示例:
 
 ```powershell
-build/im_fluent_demo/im_fluent_demo.exe --page=5 --click=toast-normal --exit-after=2
+build/win/im_fluent_demo/im_fluent_demo.exe --page=5 --click=toast-normal --exit-after=2
 ```
 
 ### 注入是怎么做的
@@ -220,13 +220,13 @@ powershell -File tools/interaction_smoke.ps1 -OutDir .\smoke
 靠 `NewFrame()/Render()` 驱动全部控件, 550 项断言, 无需窗口与 GPU。
 
 ```powershell
-cmake -S . -B build -G "MinGW Makefiles" -DFLUENT_BUILD_TESTS=ON
-cmake --build build -j 8
-ctest --test-dir build --output-on-failure
+cmake -S . -B build/win -G "MinGW Makefiles" -DFLUENT_BUILD_TESTS=ON
+cmake --build build/win -j 8
+ctest --test-dir build/win --output-on-failure
 ```
 
 让 CMake 自己选生成器(装了 VS 就是 Visual Studio)时是多配置的, 两条命令都要带配置:
-`cmake --build build --config Release` / `ctest --test-dir build -C Release`。
+`cmake --build build/win --config Release` / `ctest --test-dir build/win -C Release`。
 漏了 `-C` 时 ctest 报 `Test not available without configuration`, 并把用例记成 `***Not Run`。
 
 覆盖: 主题令牌的实测取值 / `Settings` 的 JSON 语义与落盘 / 动画状态表的收敛与回收 / 全部控件无渲染

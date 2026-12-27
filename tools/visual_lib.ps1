@@ -144,6 +144,8 @@ function Resolve-DemoExe([string]$explicit) {
     # tools/ 在本仓库根目录下, 工程根目录是它的上一级
     $root = Split-Path -Parent $PSScriptRoot
     $candidates = @(
+        "$root/build/win/im_fluent_demo/im_fluent_demo.exe",
+        "$root/build/win/im_fluent_demo/Release/im_fluent_demo.exe",
         "$root/build/im_fluent_demo/im_fluent_demo.exe",
         "$root/build/im_fluent_demo/Release/im_fluent_demo.exe",
         "$root/build/fluent-mingw/im_fluent_demo/im_fluent_demo.exe",

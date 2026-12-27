@@ -1,4 +1,4 @@
-# 构建产物
+# 构建产物(统一放在 build/<平台> 下: build/win、build/linux、build/linux-debug)
 build/
 build-*/
 out/
