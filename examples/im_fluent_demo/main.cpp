@@ -1,6 +1,7 @@
 // im_fluent_demo - WinUI 3 风格控件库演示 (Win32 + DirectX11)
 //
-// 本文件只负责后端: 命令行、Win32 窗口、D3D11 设备、Dear ImGui 初始化、主循环、探针注入。
+// 本文件只负责 Windows 后端: 命令行、Win32 窗口、D3D11 设备、Dear ImGui 初始化、主循环、探针注入。
+// 非 Windows 平台的同一套演示走 main_sdl.cpp(SDL2 + OpenGL 3), 界面代码完全共用。
 // 界面代码按职责分在:
 //   demo_ui.cpp        标题栏 / 导航栏 / 内容列 / 页面分发 / 对话框 / Toast
 //   demo_cards.cpp     跨页面复用的外观卡片与选择卡片
@@ -11,7 +12,7 @@
 // 本文件为 UTF-8 编码。用 MSVC 编译请加 /utf-8(见 build_msvc.bat)。
 //
 // 命令行(全部 --名字=值, 供 tools/*.ps1 做视觉回归; 详见 docs/zh-CN/demo.md):
-//   --page=N          启动时停在哪个导航页(0 主页 / 1 组件 / 2 输入 / 3 视图 / 4 设置 / 5 通知与设置)
+//   --page=N          启动时停在哪个导航页(0 主页 / 1 组件 / 2 输入 / 3 视图 / 4 设置 / 5 通知与设置 / 6 扩展 / 7 全部控件)
 //   --theme=dark|light 主题
 //   --size=WxH        窗口外框像素尺寸(物理像素)
 //   --pos=X,Y         窗口左上角屏幕坐标

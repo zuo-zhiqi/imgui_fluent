@@ -38,8 +38,6 @@ void BeginNavigationView(const char* id, float expanded_width)
                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
     SmoothScrollY();
 
-    char glyph[8];
-    EncodeUtf8(kGlyphNavToggle, glyph);
     const float row_h = Sc(32.0f);
     if (ImGui::InvisibleButton("##fluent_nav_toggle", ImVec2(ImGui::GetContentRegionAvail().x, row_h), ImGuiButtonFlags_EnableNav))
     {
@@ -51,15 +49,21 @@ void BeginNavigationView(const char* id, float expanded_width)
     const float rounding = Sc(g_metrics.CornerRadius);
     const float ah = EaseAnim(Mix2(base, 3), (ImGui::IsItemHovered() && !ImGui::IsItemActive()) ? 1.0f : 0.0f);
     ImGui::GetWindowDrawList()->AddRectFilled(r.Min, r.Max, U32(Mix(ImVec4(0, 0, 0, 0), g_palette.SubtleHover, ah)), rounding);
-    if (g_icon_font)
     {
-        ImGui::PushFont(g_icon_font, ImGui::GetStyle().FontSizeBase * 1.15f);
-        const ImVec2 gs = ImGui::CalcTextSize(glyph, nullptr, true);
-        ImGui::PushStyleColor(ImGuiCol_Text, g_palette.TextSecondary);
-        const float gx = compact ? r.GetCenter().x - gs.x * 0.5f : r.Min.x + Sc(kIconPadL);
-        ImGui::RenderText(ImVec2(gx, r.GetCenter().y - gs.y * 0.5f), glyph, nullptr, true);
-        ImGui::PopStyleColor();
-        ImGui::PopFont();
+        const float toggle_sz = ImGui::GetStyle().FontSizeBase * 1.15f;
+        ImRect ir;
+        if (compact)
+        {
+            const float side = ImMax(Sc(18.0f), toggle_sz);
+            ir = ImRect(ImVec2(r.GetCenter().x - side * 0.5f, r.GetCenter().y - side * 0.5f),
+                        ImVec2(r.GetCenter().x + side * 0.5f, r.GetCenter().y + side * 0.5f));
+        }
+        else
+        {
+            ir = ImRect(ImVec2(r.Min.x + Sc(kIconPadL), r.Min.y),
+                        ImVec2(r.Min.x + Sc(kIconPadL) + Sc(24.0f), r.Max.y));
+        }
+        DrawIconGlyph(ir, kGlyphNavToggle, U32(g_palette.TextSecondary), toggle_sz);
     }
     ImGui::Spacing();
 }
@@ -110,17 +114,22 @@ bool NavItem(const char* label, ImWchar glyph, bool selected)
     }
 
     const ImVec4 text_col = Mix(g_palette.TextSecondary, g_palette.TextPrimary, ImMax(as, ah));
-    if (glyph != 0 && g_icon_font)
+    if (glyph != 0)
     {
-        char g[8];
-        EncodeUtf8(glyph, g);
-        ImGui::PushFont(g_icon_font, ImGui::GetStyle().FontSizeBase * 1.25f);
-        const ImVec2 gs = ImGui::CalcTextSize(g, nullptr, true);
-        ImGui::PushStyleColor(ImGuiCol_Text, text_col);
-        const float gx = s_nav_compact ? r.GetCenter().x - gs.x * 0.5f : r.Min.x + Sc(kIconPadL);
-        ImGui::RenderText(ImVec2(gx, r.GetCenter().y - gs.y * 0.5f), g, nullptr, true);
-        ImGui::PopStyleColor();
-        ImGui::PopFont();
+        const float icon_sz = ImGui::GetStyle().FontSizeBase * 1.25f;
+        ImRect ir;
+        if (s_nav_compact)
+        {
+            const float side = ImMax(Sc(20.0f), icon_sz);
+            ir = ImRect(ImVec2(r.GetCenter().x - side * 0.5f, r.GetCenter().y - side * 0.5f),
+                        ImVec2(r.GetCenter().x + side * 0.5f, r.GetCenter().y + side * 0.5f));
+        }
+        else
+        {
+            ir = ImRect(ImVec2(r.Min.x + Sc(kIconPadL), r.Min.y),
+                        ImVec2(r.Min.x + Sc(kIconPadL) + Sc(24.0f), r.Max.y));
+        }
+        DrawIconGlyph(ir, glyph, U32(text_col), icon_sz);
     }
 
     // 紧凑模式只显示图标: 标签必须整条不画, 否则会被面板边界裁出半个字

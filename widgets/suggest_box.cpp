@@ -53,8 +53,10 @@ bool SuggestBox(const char* label, char* buf, size_t buf_size,
     ImGui::PushStyleColor(ImGuiCol_PopupBg, g_palette.CardBackground);
     ImGui::PushStyleColor(ImGuiCol_Border, g_palette.CardBorder);
 
-    if (ImGui::BeginPopupEx(popup_id, ImGuiWindowFlags_NoSavedSettings |
-                            ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav))
+    // 同 CalendarPicker: BeginPopupEx 不会自动去掉标题栏/缩放手柄, 必须显式传
+    if (ImGui::BeginPopupEx(popup_id, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar |
+                            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoFocusOnAppearing |
+                            ImGuiWindowFlags_NoNav))
     {
         int matches[16];
         int nmatch = 0;

@@ -6,7 +6,7 @@ void DrawComponentsPage()
     if (Fluent::BeginCard("card_buttons"))
     {
         Fluent::TextSubtitle("按钮");
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(DemoSc(8.0f), DemoSc(8.0f)));
         if (Fluent::Button("标准按钮")) g_demo.clicks++;
         DemoMark("btn-standard");
         ImGui::SameLine();

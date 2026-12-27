@@ -22,6 +22,7 @@ const ProbeKey kProbeKeys[] = {
     { "nav-components",    "导航: 组件" },
     { "nav-views",         "导航: 视图" },
     { "nav-extended",      "导航: 扩展" },
+    { "nav-all",           "导航: 全部控件" },
     { "nav-notifications", "导航: 通知与设置" },
     { "nav-settings",      "导航: 设置" },
     { "switch-dark",       "外观: 深色模式开关" },
@@ -36,6 +37,11 @@ const ProbeKey kProbeKeys[] = {
     { "msgbar-show",       "扩展: 顶部成功消息条" },
     { "calendar-open",     "扩展: 日期选择框" },
     { "tool-refresh",      "扩展: 工具栏刷新按钮" },
+    { "all-btn",           "全部控件: 标准按钮" },
+    { "all-checkbox",      "全部控件: 复选框" },
+    { "all-toast",         "全部控件: Toast 按钮区" },
+    { "all-popup",         "全部控件: 弹出菜单按钮" },
+    { "all-dialog-open",   "全部控件: 是/否 对话框按钮" },
 };
 
 Probe g_probe;

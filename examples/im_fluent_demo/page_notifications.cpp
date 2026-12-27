@@ -22,7 +22,7 @@ void DrawNotificationsPage()
     if (Fluent::BeginCard("card_toast"))
     {
         Fluent::TextSubtitle("Toast 通知");
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(DemoSc(8.0f), DemoSc(8.0f)));
         if (Fluent::Button("普通"))
             Fluent::ShowToast("已保存", "配置文件已经写入磁盘。");
         DemoMark("toast-normal");
@@ -37,7 +37,7 @@ void DrawNotificationsPage()
             Fluent::ShowToast("连接失败", "无法访问设备 /dev/ttyACM0。", Fluent::ToastVariant::Error);
         DemoMark("toast-error");
         ImGui::PopStyleVar();
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(DemoSc(8.0f), DemoSc(8.0f)));
         if (Fluent::Button("长文本"))
             Fluent::ShowToast("这是一条会被折行的长通知",
                 "Toast 的正文按卡片宽度自动断行, 中文没有空格也能在任意字符处折断, "
@@ -57,7 +57,7 @@ void DrawNotificationsPage()
     if (Fluent::BeginCard("card_dialog"))
     {
         Fluent::TextSubtitle("ContentDialog 模态对话框");
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(DemoSc(8.0f), DemoSc(8.0f)));
         if (Fluent::Button("是 / 否 / 取消"))
             Fluent::OpenDialog("del");
         DemoMark("dialog-open");
@@ -76,7 +76,7 @@ void DrawNotificationsPage()
     {
         Fluent::TextSubtitle("设置持久化(JSON)");
         Fluent::TextCaption("%s", g_demo.cfg_path);
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(DemoSc(8.0f), DemoSc(8.0f)));
         const bool save_clicked = Fluent::Button("保存外观页的当前值");
         DemoMark("settings-save");
         if (save_clicked)

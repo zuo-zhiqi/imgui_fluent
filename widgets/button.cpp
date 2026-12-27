@@ -117,9 +117,18 @@ bool IconButton(ImWchar glyph, const char* str_id, const ImVec2& size_arg)
     char id_buf[160];
     ImFormatString(id_buf, IM_COUNTOF(id_buf), "fluent_icon_%s_%s", utf8, str_id ? str_id : "");
     const char* id_src = id_buf;
-    if (g_icon_font)
-        ImGui::PushFont(g_icon_font, ImGui::GetStyle().FontSizeBase * (g_metrics.IconSize / 16.0f) * 1.5f);
-    const ImVec2 tsz = ImGui::CalcTextSize(utf8);
+    // Segoe Fluent Icons 的字形接近满 em, 按逻辑图标尺寸取字号即可; 之前乘 1.5 会让
+    // IconButton 和 ToolBar 的图标比文字明显大一大圈。
+    const float icon_font_size = ImGui::GetStyle().FontSizeBase * (g_metrics.IconSize / 16.0f);
+    ImVec2 tsz;
+    if (IconFontHasGlyph(glyph, icon_font_size))
+    {
+        ImGui::PushFont(g_icon_font, icon_font_size);
+        tsz = ImGui::CalcTextSize(utf8);
+        ImGui::PopFont();
+    }
+    else
+        tsz = ImVec2(Sc(g_metrics.IconSize), Sc(g_metrics.IconSize));
 
     ImVec2 size(size_arg);
     if (size.x == 0.0f) size.x = ImMax(Sc(36.0f), tsz.x + Sc(10.0f));
@@ -134,10 +143,7 @@ bool IconButton(ImWchar glyph, const char* str_id, const ImVec2& size_arg)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(r.Min, r.Max, U32(Mix(Mix(ImVec4(0, 0, 0, 0), g_palette.SubtleHover, ah), g_palette.SubtlePressed, ap)), Sc(g_metrics.CornerRadius));
 
-    ImGui::PushStyleColor(ImGuiCol_Text, g_palette.TextPrimary);
-    ImGui::RenderText(ImVec2(r.GetCenter().x - tsz.x * 0.5f, r.GetCenter().y - tsz.y * 0.5f), utf8);
-    ImGui::PopStyleColor();
-    if (g_icon_font) ImGui::PopFont();
+    DrawIconGlyph(r, glyph, U32(g_palette.TextPrimary), icon_font_size);
 
     if (str_id && ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", str_id);

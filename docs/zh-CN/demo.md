@@ -1,10 +1,11 @@
 # 演示程序与视觉回归
 
-演示程序 `examples/im_fluent_demo` 是 Win32 + DirectX 11 的完整窗口应用, 一页不落地展示库里每个控件。
+演示程序 `examples/im_fluent_demo` 是完整窗口应用: Windows 上走 Win32 + DirectX 11, Linux/macOS 上走
+SDL2 + OpenGL 3(界面代码与命令行完全共用), 一页不落地展示库里每个控件。
 它同时是一台**可被脚本驱动的测试台**: 命令行能把程序钉在某个页面/主题/尺寸上, 能把鼠标注入到某个
 指定控件上, 能合成一次点击, 也能跑够时间自己退出 —— 全部不碰系统光标。
 
-配套的三个 PowerShell 工具在 `tools/`, 就是靠这套命令行做视觉回归。
+配套的三个 PowerShell 工具在 `tools/`, 就是靠这套命令行做视觉回归(目前只支持 Windows)。
 
 ## 1. 编译与运行
 
@@ -19,6 +20,17 @@ cd examples/im_fluent_demo
 build_msvc.bat          # 需要 "x64 Native Tools Command Prompt for VS"
 ```
 
+Linux / macOS:
+
+```bash
+# Ubuntu/Debian: sudo apt install libsdl2-dev libgl1-mesa-dev
+cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_DEMO=ON
+cmake --build build-linux -j 8
+build-linux/im_fluent_demo/im_fluent_demo
+```
+
+Linux 下 `--size` / `--pos` 使用 SDL 窗口坐标(逻辑点); 其余参数(页面/主题/探针/自动退出)含义不变。
+
 父目录里没有 Dear ImGui 源码时, CMake 会自动 FetchContent 拉取 `v1.93.0-docking`(需要网络)。
 
 调试建议再编一份 **Debug 版**(`-DCMAKE_BUILD_TYPE=Debug`): Release 带 `NDEBUG`, ImGui 的
@@ -26,17 +38,19 @@ build_msvc.bat          # 需要 "x64 Native Tools Command Prompt for VS"
 
 ### 文件布局
 
-`main.cpp` 只留后端(Win32 窗口 / D3D11 设备 / ImGui 初始化 / 主循环 / 探针注入), 界面按职责分文件:
+`main.cpp` / `main_sdl.cpp` 只留平台后端(Win32+D3D11 或 SDL2+OpenGL3 的窗口/设备/ImGui 初始化/主循环),
+界面按职责分文件:
 
 | 文件 | 内容 |
 | --- | --- |
 | `main.cpp` | 命令行入口、D3D 辅助、WndProc、主循环 |
+| `main_sdl.cpp` | 非 Windows 后端: SDL2 窗口、OpenGL 3 上下文、标题栏命中测试、主循环 |
 | `demo.h` | 跨文件共享的 `DemoOptions` / `DemoState` / 页面入口声明 |
 | `demo_options.cpp` | 命令行解析 |
 | `demo_probe.cpp` | KEY 登记表、`DemoMark`、鼠标事件注入 |
 | `demo_ui.cpp` | 标题栏、导航栏、内容列、菜单栏、页面分发、对话框、Toast |
 | `demo_cards.cpp` | 多页复用的外观卡片与选择卡片 |
-| `page_home.cpp` / `page_components.cpp` / `page_input.cpp` / `page_views.cpp` / `page_settings.cpp` / `page_notifications.cpp` / `page_extended.cpp` | 每个导航页一个文件 |
+| `page_home.cpp` / `page_components.cpp` / `page_input.cpp` / `page_views.cpp` / `page_settings.cpp` / `page_notifications.cpp` / `page_extended.cpp` / `page_all_controls.cpp` | 每个导航页一个文件 |
 
 控件的状态都放在 `DemoState g_demo` 里(定义在 `demo_ui.cpp`), 所以页面之间切换不会丢值;
 要加一个页面就往 `demo.h` 加一个入口声明、新建 `page_xxx.cpp`, 再在 `demo_ui.cpp` 的 `switch` 里接上。
@@ -48,10 +62,11 @@ build_msvc.bat          # 需要 "x64 Native Tools Command Prompt for VS"
 | 0 | 主页 | 页标题 + 外观卡片(深色模式开关、音量/不透明度滑块、应用主题下拉) |
 | 1 | 组件 | 按钮四种变体 / 图标按钮 / 徽标 / 复选 / 单选 / 开关 / 进度条 / 进度环 |
 | 2 | 输入 | 文本框、多行、NumberBox、滑块、可编辑数值、颜色编辑 |
-| 3 | 视图 | 列表、树、选项卡、表格、图表 |
+| 3 | 视图 | 列表(默认 5 行, 超出可滚动)、树、选项卡、表格、图表 |
 | 4 | 设置 | 外观卡片 + 选择控件卡片(与 0/1 复用同一批控件) |
 | 5 | 通知与设置 | Toast 队列、ContentDialog、JSON 存盘 |
 | 6 | 扩展 | 面包屑、工具栏、多选下拉、建议框、快捷键绑定、日期选择、Roller、LCD、流式布局、MessageBar、状态栏 |
+| 7 | 全部控件 | 全部控件总览: 文字层级、按钮变体、选择、文本/数值/颜色输入、组合框与高级输入、列表/树、表格(带 `ScrollY` 内部纵向滚动)/选项卡/图表/LCD、工具栏/面包屑/状态栏/流式布局、菜单/弹层/提示、进度与 Toast/MessageBar/Dialog |
 
 `--page=N` 会把导航页钉死(脚本模式下点导航也不会跳页), 保证"同一命令同一画面"。
 
@@ -76,17 +91,19 @@ build_msvc.bat          # 需要 "x64 Native Tools Command Prompt for VS"
 参数全是 `--名字=值`, `KEY` 是纯 ASCII 的稳定标识符, 与界面上的中文标签无关, 所以命令行不需要
 处理编码问题。`--hover` 与 `--click` 只能指向同一个控件。
 
-**退出码**: `0` 正常 · `1` D3D 设备创建失败 · `2` 命令行参数不认识 · `3` 指定的控件在当前页面上不存在。
+**退出码**: `0` 正常 · `1` 图形初始化失败(Windows: D3D11 / 非 Windows: SDL2 + OpenGL) ·
+`2` 命令行参数不认识 · `3` 指定的控件在当前页面上不存在。
 
 ## 4. 控件标识符(KEY)
 
-`--probe-list` 打印当前可用的 17 个 KEY:
+`--probe-list` 打印当前可用的 23 个 KEY:
 
 | KEY | 界面上的控件 | 在哪个页面能看到 |
 | --- | --- | --- |
 | `nav-components` | 导航: 组件 | 所有页(左侧导航栏) |
 | `nav-views` | 导航: 视图 | 所有页 |
 | `nav-extended` | 导航: 扩展 | 所有页 |
+| `nav-all` | 导航: 全部控件 | 所有页 |
 | `nav-notifications` | 导航: 通知与设置 | 所有页 |
 | `nav-settings` | 导航: 设置 | 所有页 |
 | `switch-dark` | 外观: 深色模式开关 | 0、4 |
@@ -101,6 +118,11 @@ build_msvc.bat          # 需要 "x64 Native Tools Command Prompt for VS"
 | `msgbar-show` | 扩展: 顶部成功消息条 | 6 |
 | `calendar-open` | 扩展: 日期选择框 | 6 |
 | `tool-refresh` | 扩展: 工具栏刷新按钮 | 6 |
+| `all-btn` | 全部控件: 标准按钮 | 7 |
+| `all-checkbox` | 全部控件: 复选框 | 7 |
+| `all-toast` | 全部控件: Toast 按钮区 | 7 |
+| `all-popup` | 全部控件: 弹出菜单按钮 | 7 |
+| `all-dialog-open` | 全部控件: 是/否 对话框按钮 | 7 |
 
 用法示例:
 
@@ -195,7 +217,7 @@ powershell -File tools/interaction_smoke.ps1 -OutDir .\smoke
 ## 6. 单元测试
 
 跟演示程序无关的另一套东西: `tests/fluent_tests.cpp` 只建 ImGui 上下文, 不接渲染后端,
-靠 `NewFrame()/Render()` 驱动全部控件, 549 项断言, 无需窗口与 GPU。
+靠 `NewFrame()/Render()` 驱动全部控件, 550 项断言, 无需窗口与 GPU。
 
 ```powershell
 cmake -S . -B build -G "MinGW Makefiles" -DFLUENT_BUILD_TESTS=ON

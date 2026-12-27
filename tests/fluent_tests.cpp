@@ -1510,6 +1510,17 @@ void TestFontLoading()
     {
         if (FILE* f = fopen(path, "rb")) { fclose(f); has_system_font = true; break; }
     }
+    const char* icon_probes[] = {
+        "C:/Windows/Fonts/SegoeIcons.ttf",
+        "C:/Windows/Fonts/segmdl2.ttf",
+        "/usr/share/fonts/WindowsFonts/SegoeIcons.ttf",
+        "/usr/share/fonts/WindowsFonts/segmdl2.ttf",
+    };
+    bool has_icon_font = false;
+    for (const char* path : icon_probes)
+    {
+        if (FILE* f = fopen(path, "rb")) { fclose(f); has_icon_font = true; break; }
+    }
 
     Fluent::FontConfig cfg;
     cfg.base_size = 15.0f;
@@ -1520,6 +1531,8 @@ void TestFontLoading()
     CHECK(ImGui::GetStyle().FontSizeBase == 15.0f);
     if (ok)
         CHECK(io.FontDefault != nullptr);
+    if (has_icon_font)
+        CHECK(Fluent::GetIconFont() != nullptr); // 安装了图标字体时自动探测必须找到它
 
     // 显式路径写错时退回自动探测, 不能 assert/崩溃
     Fluent::FontConfig bad;

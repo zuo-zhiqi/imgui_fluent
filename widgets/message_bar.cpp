@@ -31,16 +31,9 @@ ImWchar BarGlyph(ToastVariant v)
 
 void DrawGlyph(const ImVec2& center, ImWchar glyph, float size, ImU32 col)
 {
-    char text[5] = {};
-    EncodeUtf8(glyph, text);
-    if (g_icon_font)
-        ImGui::PushFont(g_icon_font, size);
-    const ImVec2 sz = ImGui::CalcTextSize(text);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col));
-    ImGui::RenderText(ImVec2(ImFloor(center.x - sz.x * 0.5f), ImFloor(center.y - sz.y * 0.5f)), text);
-    ImGui::PopStyleColor();
-    if (g_icon_font)
-        ImGui::PopFont();
+    DrawIconGlyph(ImRect(ImVec2(center.x - size * 0.5f, center.y - size * 0.5f),
+                         ImVec2(center.x + size * 0.5f, center.y + size * 0.5f)),
+                  glyph, col, size);
 }
 
 void SlideOffset(MessageBarPosition pos, float k, float* dx, float* dy)

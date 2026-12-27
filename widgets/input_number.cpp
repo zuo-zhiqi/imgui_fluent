@@ -119,12 +119,10 @@ static bool NumberBoxCore(const char* label, double* v, double step, double v_mi
     for (int i = 0; i < 2; i++)
     {
         char lbl[32];
-        EncodeUtf8(i == 0 ? kGlyphChevronUp : kGlyphChevronDown, lbl);
+        const ImWchar glyph_id = (i == 0) ? kGlyphChevronUp : kGlyphChevronDown;
+        EncodeUtf8(glyph_id, lbl);
         strcat(lbl, i == 0 ? "##up" : "##dn");
         const float glyph_size = ImGui::GetStyle().FontSizeBase * 0.70f;
-
-        if (g_icon_font) ImGui::PushFont(g_icon_font, glyph_size);
-        const ImVec2 gsz = ImGui::CalcTextSize(lbl, nullptr, true);
 
         const bool step_pressed = ImGui::InvisibleButton(lbl, ImVec2(btn_w, half - 1.0f), ImGuiButtonFlags_EnableNav);
         const bool hovered = ImGui::IsItemHovered();
@@ -132,10 +130,7 @@ static bool NumberBoxCore(const char* label, double* v, double step, double v_mi
         const ImRect r(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         dl->AddRectFilled(r.Min, r.Max,
             U32(Mix(Mix(ImVec4(0, 0, 0, 0), g_palette.SubtleHover, hovered ? 1.0f : 0.0f), g_palette.SubtlePressed, held ? 1.0f : 0.0f)));
-        ImGui::PushStyleColor(ImGuiCol_Text, g_palette.TextSecondary);
-        ImGui::RenderText(ImVec2(r.GetCenter().x - gsz.x * 0.5f, r.GetCenter().y - gsz.y * 0.5f), lbl, nullptr, true);
-        ImGui::PopStyleColor();
-        if (g_icon_font) ImGui::PopFont();
+        DrawIconGlyph(r, glyph_id, U32(g_palette.TextSecondary), glyph_size);
 
         const bool fire = step_pressed || StepRepeat(ImGui::GetID(lbl), held);
         if (i == 0) up_fire = fire; else dn_fire = fire;

@@ -46,14 +46,14 @@ void DrawExtendedPage()
     if (Fluent::BeginCard("ext_fields"))
     {
         Fluent::TextSubtitle("多选下拉框 MultiSelectComboBox");
-        ImGui::PushItemWidth(280.0f);
+        ImGui::PushItemWidth(DemoSc(280.0f));
         Fluent::MultiSelectComboBox("开发语言", kLanguages, IM_COUNTOF(kLanguages), g_demo.ext_multi);
         ImGui::PopItemWidth();
         Fluent::TextCaption("全选 / 清空在弹层顶部, 摘要会自动省略超出三项的部分。");
 
         Fluent::Separator();
         Fluent::TextSubtitle("建议搜索框 SuggestBox");
-        ImGui::PushItemWidth(320.0f);
+        ImGui::PushItemWidth(DemoSc(320.0f));
         Fluent::SuggestBox("搜索控件", g_demo.ext_suggest, IM_COUNTOF(g_demo.ext_suggest),
                            kSearchItems, IM_COUNTOF(kSearchItems), &g_demo.ext_suggest_sel,
                            "输入关键字过滤…");
@@ -63,7 +63,7 @@ void DrawExtendedPage()
 
         Fluent::Separator();
         Fluent::TextSubtitle("快捷键绑定 KeyBinder");
-        ImGui::PushItemWidth(320.0f);
+        ImGui::PushItemWidth(DemoSc(320.0f));
         Fluent::KeyBinder("保存快捷键", &g_demo.ext_hotkey);
         ImGui::PopItemWidth();
         Fluent::TextCaption("点击后按任意键完成绑定; Esc 取消, Backspace/Delete 清除。");
@@ -89,7 +89,7 @@ void DrawExtendedPage()
     {
         Fluent::TextSubtitle("数码管 LCDNumber");
         Fluent::LCDNumber("当前读数", g_demo.ext_lcd, 8, 1, 56.0f);
-        ImGui::PushItemWidth(320.0f);
+        ImGui::PushItemWidth(DemoSc(320.0f));
         Fluent::SliderFloat("调节读数", &g_demo.ext_lcd, -9999.0f, 99999.0f, "%.1f");
         ImGui::PopItemWidth();
         Fluent::TextCaption("七段数码管按位绘制, 超出位数时显示横线而不是裁掉高位。");
@@ -114,7 +114,7 @@ void DrawExtendedPage()
     if (Fluent::BeginCard("ext_msgbar"))
     {
         Fluent::TextSubtitle("消息条 MessageBar(八方向)");
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(DemoSc(8.0f), DemoSc(8.0f)));
         if (Fluent::Button("顶部成功"))
             Fluent::ShowMessageBar("同步完成", "3 个文件已经更新到最新版本。",
                                    Fluent::ToastVariant::Success,

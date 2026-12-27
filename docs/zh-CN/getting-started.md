@@ -10,8 +10,12 @@
 - `LoadFonts()` 按平台自动探测系统字体(Windows: Segoe UI / 微软雅黑 / Segoe Fluent Icons;
   Linux: DejaVu / Noto + Noto CJK / 文泉驿; macOS: 系统字体), 也可以用 `FontConfig` 或环境变量
   `FLUENT_FONT` / `FLUENT_FONT_BOLD` / `FLUENT_FONT_CJK` / `FLUENT_FONT_ICONS` 指定路径。
-  字体缺失时返回 `false` 而不是 assert, 控件仍然可用; 非 Windows 上图标字体一般需要自己提供。
-- 自绘标题栏(`Fluent::TitleBar` + `platform/win32_title_bar.h`)只在 Win32 后端有意义, 其它平台跳过即可。
+  字体缺失时返回 `false` 而不是 assert, 控件仍然可用。图标字体: Windows 自动找
+  `SegoeIcons.ttf` / `segmdl2.ttf`; Linux 会探测 `WindowsFonts`、`~/.local/share/fonts`、`~/.fonts`、
+  Wine 前缀等常见位置; 也可用 `FLUENT_FONT_ICONS` 显式指定。仍找不到时控件图标退化为矢量简图。
+- 自绘标题栏(`Fluent::TitleBar`)的绘制跨平台; 窗口拖动/缩放/命中接线在 Windows 用
+  `platform/win32_title_bar.h`, 非 Windows 的演示程序在 `main_sdl.cpp` 里用
+  `SDL_SetWindowHitTest` 接好(矩形来自 `TitleBarGetHits`)。
 
 ## 2. 接进工程
 
@@ -75,6 +79,17 @@ build/im_fluent_demo/im_fluent_demo.exe
 两个开关默认都是 `OFF`, 只库本身不需要它们。父目录里没有 Dear ImGui 源码也没关系, 默认会
 FetchContent 拉取(需要网络; 离线环境请用 `-DFLUENT_IMGUI_ROOT=...` 指一份本地源码)。
 
+Linux 下直接配本仓库(演示程序走 SDL2 + OpenGL 3; 只建库/测试不需要 SDL):
+
+```bash
+sudo apt install libsdl2-dev libgl1-mesa-dev     # Debian/Ubuntu
+cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DFLUENT_BUILD_DEMO=ON -DFLUENT_BUILD_TESTS=ON
+cmake --build build-linux -j 8
+ctest --test-dir build-linux --output-on-failure
+build-linux/im_fluent_demo/im_fluent_demo
+```
+
 ### 方式 C: 不用 CMake 的 MSVC 直编
 
 `examples/im_fluent_demo/build_msvc.bat` 是一份能抄的命令行清单(把 `widgets/*.cpp`、`platform/*.cpp`
@@ -129,10 +144,19 @@ style.FontScaleDpi = main_scale;   // 1.93 的字体缩放走这里
 io.ConfigDpiScaleFonts = true;
 ```
 
-## 5. 自绘标题栏(Win32)
+注意: 上述全局缩放**只作用于字体和 `ImGuiStyle` 的度量**。宿主自己传给
+`ImGui::PushItemWidth()` / `ImVec2` / `BeginListBox` 等接口的像素尺寸不会自动放大,
+高 DPI 下要用 `ImGui::GetFontSize() / ImGui::GetStyle().FontSizeBase` 之类的逻辑→像素换算
+(演示程序里是 `DemoSc()`), 否则控件会比文字窄、内部滚动区没有空间。
+另外 `ImGui::PushFont(font, size)` 的 `size` 传未缩放基准字号, 不能再乘一次 DPI。
+
+## 5. 自绘标题栏
 
 分两层: `widgets/title_bar.*` 只管画和"哪个按钮被点了", 不碰平台头文件;
 `platform/win32_title_bar.*` 负责让标题栏真的能拖、能贴边吸附、能保留系统缩放边框。
+非 Windows 平台绘制同一个 `Fluent::TitleBar`; 演示程序的 SDL2 后端在
+`examples/im_fluent_demo/main_sdl.cpp` 用 `SDL_SetWindowHitTest` 把
+`TitleBarGetHits()` 的矩形接回窗口拖动/缩放, 可当接线参考。
 
 ```cpp
 #include "platform/win32_title_bar.h"
@@ -198,6 +222,9 @@ if (Fluent::Settings::DefaultPath(path, sizeof(path), "my_app") > 0) {   // snpr
 | 无渲染后端的 headless 程序在 `NewFrame()` 里 assert 字体图集 | 没有 `ImGuiBackendFlags_RendererHasTextures` 时必须自己 `io.Fonts->Build()`。 |
 | 控件尺寸算出来是 0 或离谱 | 在帧外调用了 `Sc()`。 |
 | MSVC 编出来界面上全是问号 | 源文件是 UTF-8 但没加 `/utf-8`。 |
+| 高 DPI 下图标/文字比预期大一圈 | `ImGui::PushFont(font, size)` 的 `size` 是**未缩放基准字号**, 1.93 还会再乘 `style.FontScaleDpi`; 不要传 `ImGui::GetFontSize()` 或已经乘过 DPI 的 `Sc()` / `vp->DpiScale` 结果, 直接传逻辑字号即可。 |
+| 高 DPI 下控件显得很窄、字塞不下、内部滚动区没空间 | `PushItemWidth()` / `ImVec2` / `BeginListBox()` 的尺寸是像素, 不随 `FontScaleDpi` 自动放大; 按 `当前字号 / 基础字号` 换算(演示程序用 `DemoSc()`)。`IconButton` / `ToolButton` 的图标大小由 `g_metrics.IconSize` 控制。 |
+| 自定义弹层顶部多出折叠箭头、右下角有缩放三角 | `ImGui::BeginPopupEx` 不像 `BeginPopup` 那样自动带 `NoTitleBar` / `NoResize`; 直接调用时要自己传, 否则标题栏会吃掉一行高度, 高内容(如 6 周月份)会溢出出滚动条。 |
 | 截图两次不一样 | 没加 `--no-ini`(窗口位置被 `imgui.ini` 记住) / 没加 `--frozen`(演示程序自己的进度条与图表相位在动)。 |
 
 ## 9. 下一步

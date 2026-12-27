@@ -23,11 +23,16 @@
   拖动滚动条、键盘翻页和程序化滚动仍按原生方式生效。
 - **弹层**: Toast 队列(自动断行、悬停暂停、限流)、八方向贴边的 MessageBar 与
   ContentDialog(模态遮罩、默认按钮吃回车), 都画在主窗口之上。
-- **自绘标题栏**: 纯 ImGui 绘制 + Win32 非客户区接线, 保留系统缩放边框、贴边吸附和 Win11 圆角。
+- **自绘标题栏**: 纯 ImGui 绘制; Windows 用 Win32 非客户区接线, 保留系统缩放边框、贴边吸附和
+  Win11 圆角, Linux/macOS 的演示程序用 `SDL_SetWindowHitTest` 接回拖动/缩放命中。
 - **跨平台字体**: `LoadFonts()` 按平台探测系统字体(Windows Segoe/微软雅黑, Linux Noto/文泉驿,
-  macOS 系统字体), 也可用 `FontConfig` 或环境变量指定; `SyncStyleFromPalette()` 让自定义配色同步到原生控件。
+  macOS 系统字体), 图标字体在 Linux 上也会探测 `WindowsFonts` / 用户字体目录 / Wine 前缀等常见位置,
+  也可用 `FontConfig` 或环境变量指定; 仍找不到图标字体时控件里的图标会退化成矢量简图, 不会显示缺字 '?'。
+  `SyncStyleFromPalette()` 让自定义配色同步到原生控件。
 - **JSON 设置持久化**: 扁平标量 JSON, 解析全有或全无, 保存自动建目录。
-- **只依赖 Dear ImGui**, 没有第二份第三方库。
+- **完整演示程序**: 8 个导航页；其中“全部控件”页把文字/按钮/选择/输入/数值/颜色/组合框/
+  列表/树/表格/选项卡/图表/布局/菜单/弹层/反馈/对话框等全部控件各摆至少一次, 覆盖主要变体和状态。
+- **库本身只依赖 Dear ImGui**, 没有第二份第三方库(非 Windows 演示程序额外需要 SDL2 + OpenGL)。
 
 ## 三十秒上手
 
@@ -58,17 +63,33 @@ FetchContent 拉取 `v1.93.0-docking` → 报错。只需要 `#include "im_fluen
 
 ## 构建与自检
 
+Windows(MinGW / MSVC):
+
 ```powershell
 # 在仓库根目录执行
 cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DFLUENT_BUILD_TESTS=ON -DFLUENT_BUILD_DEMO=ON
 cmake --build build -j 8
-ctest --test-dir build --output-on-failure      # 549 项断言, 无需窗口/GPU
+ctest --test-dir build --output-on-failure      # 550 项断言, 无需窗口/GPU
 build/im_fluent_demo/im_fluent_demo.exe         # Win32 + DX11 演示程序
 
 # 视觉回归(真截图、真像素, 不抢焦点不动光标)
 powershell -File tools/capture_visuals.ps1 -OutDir .\visual_captures
 powershell -File tools/interaction_smoke.ps1 -OutDir .\visual_smoke
 ```
+
+Linux(演示程序走 SDL2 + OpenGL 3; 只建库和 headless 测试则不需要 SDL):
+
+```bash
+# Ubuntu/Debian 先装演示程序依赖: sudo apt install libsdl2-dev libgl1-mesa-dev
+cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DFLUENT_BUILD_TESTS=ON -DFLUENT_BUILD_DEMO=ON
+cmake --build build-linux -j 8
+ctest --test-dir build-linux --output-on-failure      # 550 项断言, 无需窗口/GPU
+build-linux/im_fluent_demo/im_fluent_demo             # 需要 X11/Wayland 显示与 OpenGL 3
+```
+
+CMake 按平台自动选择演示程序后端: Windows 是 Win32 + DirectX 11, 其他平台是 SDL2 + OpenGL 3。
+`tools/*.ps1` 的截图/像素/交互脚本仍然只支持 Windows, 但 Linux 下可选参数与探针行为一致。
 
 换 MSVC 就把生成器留给 CMake 自己选(Visual Studio), 但要注意它是多配置的:
 `cmake --build build --config Release`, `ctest --test-dir build -C Release`。
@@ -85,7 +106,7 @@ powershell -File tools/interaction_smoke.ps1 -OutDir .\visual_smoke
 | `settings.h` / `settings.cpp` | JSON 设置持久化 |
 | `widgets/<控件>.h/.cpp` | 一个控件一个文件, 共 38 组(另有 `smooth_scroll`) |
 | `platform/win32_title_bar.h/.cpp` | 自绘标题栏的 Win32 接线(会拉进 `windows.h`) |
-| `examples/im_fluent_demo/` | Win32 + DirectX 11 演示程序(可被脚本驱动) |
+| `examples/im_fluent_demo/` | 演示程序: Windows 用 Win32 + DirectX 11, 其他平台用 SDL2 + OpenGL 3(可被脚本驱动) |
 | `tests/fluent_tests.cpp` | 无渲染后端的 headless 单元测试, 挂进 `ctest` |
 | `tools/*.ps1` | 截图 / 像素比对 / 交互冒烟三个 PowerShell 脚本 |
 | `docs/zh-CN/` | 中文文档: 上手、API 总览、演示程序说明 |

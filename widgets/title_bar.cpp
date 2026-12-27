@@ -68,7 +68,9 @@ static bool CaptionButton(const char* id, const ImVec2& mn, const ImVec2& mx, Im
     {
         char g[8];
         EncodeUtf8(glyph, g);
-        ImGui::PushFont(g_icon_font, kGlyph_L * dpi);
+        // PushFont 的字号是"未缩放基准字号", DPI 缩放由 ImGui 的 FontScaleDpi 统一乘;
+        // 这里不能再乘一次 dpi, 否则高分屏上标题栏图标会变成 dpi 倍大小。
+        ImGui::PushFont(g_icon_font, kGlyph_L);
         const ImVec2 ts = ImGui::CalcTextSize(g, nullptr, true);
         ImGui::PushStyleColor(ImGuiCol_Text, U32(gc));
         ImGui::RenderText(ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), g, nullptr, true);
@@ -157,7 +159,8 @@ void TitleBar(const TitleBarConfig& cfg, TitleBarEvents* out_events)
             {
                 char g[8];
                 EncodeUtf8(cfg.icon, g);
-                ImGui::PushFont(g_icon_font, 16.0f * dpi);
+                // 同上: 16.0f 是逻辑字号, 不能预先乘 dpi
+                ImGui::PushFont(g_icon_font, 16.0f);
                 const ImVec2 ts = ImGui::CalcTextSize(g, nullptr, true);
                 ImGui::PushStyleColor(ImGuiCol_Text, U32(g_palette.TextPrimary));
                 ImGui::RenderText(ImVec2(tx, mn.y + (h - ts.y) * 0.5f), g, nullptr, true);

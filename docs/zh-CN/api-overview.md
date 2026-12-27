@@ -37,7 +37,7 @@ extern IMGUI_API Metrics g_metrics;       // 14 个 WinUI 度量
 | --- | --- |
 | `ApplyTheme(dark)` | 安装 WinUI 3 主题。同时改写 `ImGuiStyle`(圆角/留白/边框/配色)与 `g_palette`, 所以原生 ImGui 控件也变成 Fluent 观感。要在 `ImGui::StyleColorsDark/Light()` 之后调。 |
 | `SyncStyleFromPalette()` | 把当前 `g_palette` 重新派生同步到 `ImGuiStyle.Colors`。改完 palette 后调用即可, 不会覆盖 palette, 也会保留最近一次 `ApplyTheme(dark)` 的明暗基调。 |
-| `LoadFonts(base_size, with_cjk)` | 按平台自动探测基础/半粗/中文/图标字体(Windows Segoe UI + 微软雅黑 + Segoe Fluent Icons; Linux DejaVu/Noto + Noto CJK/文泉驿; macOS 系统字体), 把 `style.FontSizeBase` 设为 `base_size`; 成功加载的图标字体供 `IconButton`、树形箭头、NumberBox 按钮使用。字体缺失返回 `false`, 不 assert。 |
+| `LoadFonts(base_size, with_cjk)` | 按平台自动探测基础/半粗/中文/图标字体(Windows Segoe UI + 微软雅黑 + Segoe Fluent Icons; Linux DejaVu/Noto + Noto CJK/文泉驿, 图标字体额外探测 `WindowsFonts` / 用户字体目录 / Wine 前缀; macOS 系统字体), 把 `style.FontSizeBase` 设为 `base_size`; 成功加载的图标字体供 `IconButton`、树形箭头、NumberBox 按钮使用。字体缺失返回 `false`, 不 assert; 图标字体缺失时图标用矢量简图退化绘制。 |
 | `LoadFonts(const FontConfig&)` | 显式指定 `text` / `text_bold` / `cjk` / `icons` 路径、`with_cjk`、`base_size`; 路径为空时仍自动探测。也可用环境变量 `FLUENT_FONT` / `FLUENT_FONT_BOLD` / `FLUENT_FONT_CJK` / `FLUENT_FONT_ICONS` 覆盖默认候选。 |
 | `g_palette` | 未做 alpha 合成的源色(`TextPrimary`…`Info`), 控件在悬停/按压动画里混合它们。可以直接读来画自定义内容。 |
 | `g_metrics` | 逻辑像素度量: `ControlHeight=32`、`CornerRadius=4`、`OverlayCornerRadius=8`、`CheckSize=20`、`SwitchW/H=40/20`、`ToastWidth=360`、`DialogWidth=420` 等。改这里即可整体调整控件比例(改完要重画一帧)。 |
@@ -76,6 +76,8 @@ IMGUI_API bool ToggleButton(const char* label, bool* value, const char* on_label
 - 四种变体对应 WinUI 的 Standard / Accent / Subtle / Hyperlink Button, 悬停与按压有颜色过渡。
 - `ButtonEx` 的 `size_arg.x = -1` 表示占满可用宽度。
 - `IconButton` 传 Segoe 字形码点(`Fluent::Icon::Save` 等, 见 `fluent_icons.h`), 表外码点直接用数字。
+  图标按 `g_metrics.IconSize`(默认 16 逻辑像素)绘制; 图标字体缺失或字体里没有该码点时画等价的
+  矢量简图, `ToolButton` 的图标同样处理, 不会出现缺字 '?' 或撑出图标槽位。
 - `ToggleButton` 是"按钮本体当开关", 不是 `ToggleSwitch`。
 
 ## 选择控件
@@ -228,6 +230,12 @@ IMGUI_API void EndTabItem();
 
 `BeginTable` / `BeginTabBar` / 树形系列是对应原生控件的 Fluent 包装(单元格留白、行分隔线、
 选中底色、展开箭头用图标字体), 参数语义与原生一致。
+
+`BeginListBox` / `BeginTable` 的尺寸参数按 ImGui 惯例是像素。`BeginListBox` 的高度传 0 时按
+Fluent Selectable 的行高给 5 行空间(ImGui 原生的"7.25 行文本"会放不下 5 个 Fluent 条目),
+超过后由 ImGui 在右侧预留滚动条区域; 表格需要内部纵向滚动时传
+`ImGuiTableFlags_ScrollY` 和固定高度(如 `ImVec2(0, Sc(rows * row_h))`), 滚动条占位同样由 ImGui 预留。
+注意 `Sc()` 是库内部辅助; 宿主可用 `当前字号 / 基础字号` 自行换算逻辑尺寸。
 
 `BreadcrumbBar` 画一行可点击的路径层级, 最后一项按"当前页"加粗, 返回被点击项的索引(没点返回 -1)。
 总宽超过可用宽度且项数大于 3 时, 中间项折叠进省略号菜单。

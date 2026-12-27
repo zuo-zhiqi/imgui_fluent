@@ -44,17 +44,7 @@ void Today(int* y, int* m, int* d)
 
 void DrawGlyph(const ImRect& r, ImWchar glyph, ImU32 col)
 {
-    char text[5] = {};
-    EncodeUtf8(glyph, text);
-    if (g_icon_font)
-        ImGui::PushFont(g_icon_font, ImGui::GetStyle().FontSizeBase * 0.78f);
-    const ImVec2 sz = ImGui::CalcTextSize(text);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col));
-    ImGui::RenderText(ImVec2(ImFloor(r.GetCenter().x - sz.x * 0.5f),
-                             ImFloor(r.GetCenter().y - sz.y * 0.5f)), text);
-    ImGui::PopStyleColor();
-    if (g_icon_font)
-        ImGui::PopFont();
+    DrawIconGlyph(r, glyph, col, ImGui::GetStyle().FontSizeBase * 0.78f);
 }
 
 bool NavButton(const char* id, const ImRect& r, ImWchar glyph)
@@ -182,7 +172,10 @@ bool CalendarPicker(const char* label, int* year, int* month, int* day)
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, ImMax(1.0f, Sc(1.0f)));
     ImGui::PushStyleColor(ImGuiCol_PopupBg, g_palette.CardBackground);
     ImGui::PushStyleColor(ImGuiCol_Border, g_palette.CardBorder);
-    if (ImGui::BeginPopupEx(popup_id, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing))
+    // BeginPopupEx 不像 BeginPopup 那样自动加 NoTitleBar/NoResize; 少了这两个标记会出现
+    // ImGui 自带的折叠箭头标题栏和右下角缩放手柄, 还会吃掉高度导致网格溢出出滚动条。
+    if (ImGui::BeginPopupEx(popup_id, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                                         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize))
     {
         int view_y = st->GetInt(view_y_key, sel_y);
         int view_m = st->GetInt(view_m_key, sel_m);

@@ -25,6 +25,15 @@ extern ImFont* g_font_regular;
 extern ImFont* g_font_semibold;
 extern ImFont* g_icon_font;
 
+// 图标字体里是否真的有这个码点(1.93 的字形查询挂在 ImFontBaked 上)
+inline bool IconFontHasGlyph(ImWchar glyph, float font_size)
+{
+    if (g_icon_font == nullptr)
+        return false;
+    ImFontBaked* baked = g_icon_font->GetFontBaked(font_size);
+    return baked != nullptr && baked->FindGlyphNoFallback(glyph) != nullptr;
+}
+
 // ---- 通用辅助 ----
 inline float Sc(float v) { return v * (ImGui::GetFontSize() / g_font_base); }
 inline ImU32 U32(const ImVec4& c) { return ImGui::GetColorU32(c); }
@@ -96,6 +105,12 @@ int WrapTextLines(const char* text, float wrap_w, const char** out_starts, int m
 
 void DrawBottomBorder(ImDrawList* dl, const ImRect& r, float rounding, ImU32 col, float weight = 1.0f);
 void DrawFocusRing(const ImRect& r, float rounding);
+
+// 居中画一个图标字形。优先用图标字体的字形; 字体缺失(或字体里没有该码点)时画矢量简图,
+// 而不是让 ImGui 把私有区码点退化成 '?' 方框。r 是图标可占用的区域, font_size 是字体路径
+// 使用的字号(矢量退化按它和 r 的短边取一个比例, 不会撑满整个控件)。
+void DrawIconGlyph(const ImRect& r, ImWchar glyph, ImU32 col, float font_size);
+
 void PreLabel(const char* label); // 标签置于控件上方(WinUI Header 模式)
 
 // ---- 可编辑字段的编辑态对齐 ----

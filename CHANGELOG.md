@@ -6,6 +6,55 @@
 目标 Dear ImGui 版本是 1.93.0(docking 分支, `IMGUI_VERSION_NUM = 19300`)，
 默认由 CMake `FetchContent` 拉取上游 tag `v1.93.0-docking`。
 
+## [未发布]
+
+### 新增
+
+- **跨平台演示程序**: `im_fluent_demo` 新增非 Windows 的 SDL2 + OpenGL 3 后端
+  (`examples/im_fluent_demo/main_sdl.cpp`), CMake 按平台自动选择 Win32 + DX11 或 SDL2 + OpenGL 3;
+  命令行参数、页面与探针行为保持一致, 自绘标题栏通过 `SDL_SetWindowHitTest` 接回拖动/缩放命中。
+  Linux CI 增加 `libsdl2-dev` 安装与演示程序编译。
+- **“全部控件”导航页**(`--page=7`): 新增 `examples/im_fluent_demo/page_all_controls.cpp`,
+  把文字层级、按钮/图标按钮/切换按钮、复选/单选/开关/徽标、单行/多行/密码/只读输入、
+  InputInt/Float/Double、NumberBox、Drag、Slider、ColorEdit/ColorPicker、Combo/BeginComboEx、
+  MultiSelectComboBox、SuggestBox、KeyBinder、CalendarPicker、Roller、ListBox/Selectable、
+  Tree/CollapsingHeader、Table、TabBar、Plot、LCDNumber、FlowLayout、ToolBar、BreadcrumbBar、
+  StatusBar、Menu/Popup/Tooltip、Progress、Toast、MessageBar、Dialog 各摆至少一次;
+  同时补齐此前未在演示中出现的 API(如 `PushText/PopText`、`ColoredText`、`TextDisplay`、
+  `InputInt/InputDouble`、`ColorPicker4`、`BeginComboEx`、`BeginPopup/BeginPopupContextItem`、
+  `BeginTooltip`、`CloseDialog/IsDialogOpen`、MessageBar/Toast 的 `Clear/SetMaxVisible/Show`)。
+  主页也补了介绍与页面入口, 新增 `nav-all`、`all-*` 探针 KEY。
+
+### 修复
+
+- **Linux 下图标显示为 `?` 方框**: `AutoIconFont()` 在非 Windows 上原先只认 `FLUENT_FONT_ICONS`
+  环境变量, 即使系统已装有 `SegoeIcons.ttf` / `segmdl2.ttf` 也找不到, 控件便把私有区码点当普通
+  文本渲染成缺字 '?'。现在 Linux 会自动探测 `WindowsFonts`、`/usr/local/share/fonts`、用户目录与
+  Wine 前缀等常见位置(环境变量仍优先)。另外新增 `Detail::DrawIconGlyph` 统一图标绘制: 字体里没有
+  该码点时退化为矢量图形(箭头、加号、对勾、搜索、设置、保存、删除、警告、信息、日历等),
+  图标缺失时不再出现 '?' 乱码; 回归测试增至 550 项。
+- **高 DPI 下标题栏/工具栏图标过大**: ImGui 1.93 的 `PushFont(font, size)` 会再乘
+  `style.FontScaleDpi`, 而标题栏的最小化/最大化/关闭、应用图标和工具栏图标之前又把
+  `vp->DpiScale` / `Sc()` 后的尺寸传了进去, 等于重复缩放(2× 屏上图标变成 4× 物理像素)。
+  现在统一传逻辑基准字号, 矢量退化路径也按当前全局字体缩放换算; 2.5× 环境实测标题栏与
+  工具栏图标恢复为 WinUI 比例。
+- **高 DPI 下控件过窄、文字显得过大、内部滚动区没有空间**: 演示程序里大量
+  `PushItemWidth` / `ImVec2` / `ItemSpacing` 写死像素, 在 2.5× 屏上控件比 40px 的字体还窄,
+  输入框、ColorEdit、ComboBox 弹层、ListBox 和 `all_menubar_host` 都被挤出内部滚动条甚至裁字。
+  新增 `DemoSc()` 统一按当前字体缩放换算这些尺寸; “全部控件”页的 ListBox 给足空间, 表格改用
+  `ImGuiTableFlags_ScrollY` 演示内部纵向滚动, 菜单示例子窗口改 `AutoResizeY` 不再出现内部滚动条。
+  `Fluent::BeginListBox` 的自动高度也改按 Fluent Selectable 行高给 5 行(原先按 7.25 行文本估算,
+  5 个条目就会溢出), 超过 5 行才出现滚动条。
+- **日历 / 建议框弹层多了一条 ImGui 标题栏和缩放手柄**: `calendar_picker.cpp` /
+  `suggest_box.cpp` 直接调 `ImGui::BeginPopupEx` 时漏传 `NoTitleBar` / `NoResize`
+  (1.93 的 `BeginPopupEx` 不像 `BeginPopup` 那样自动补)。日历弹层顶部因此多出一个折叠箭头并
+  白白占用约一行高度, 6 周月份溢出出滚动条, 网格没有空间; 建议框弹层也有同样的箭头和右下角
+  缩放三角。两处已补上标志, 日历固定高度可完整放下 6 行网格, 弹层不再可缩放。
+- **ToolBar / IconButton 图标仍偏大**: 这两处的图标字号之前额外乘了 1.5, 而 Segoe Fluent Icons
+  的字形墨迹接近整个 em, 24 逻辑像素的图标会撑出 ToolButton 的 16 逻辑像素槽位, 显得比标签
+  “新建/保存/刷新” 大一圈。改为按 `g_metrics.IconSize` 的逻辑尺寸取字号, 工具栏与图标按钮
+  恢复 WinUI 比例。
+
 ## [0.3.0] - 2026-12-27
 
 ### 新增

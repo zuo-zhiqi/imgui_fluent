@@ -244,6 +244,200 @@ void DrawFocusRing(const ImRect& r, float rounding)
                 U32(g_palette.FocusBorder), rounding + t + gap, 0, t);
 }
 
+// 图标字体缺失时的矢量退化。码点来自 fluent_icons.h 的常用字形(以及各控件内部使用的
+// 箭头); 其余码点画一个中性的小方框占位, 保证界面上不出现表示"缺字"的 '?'。
+static void DrawIconVector(const ImRect& r, ImWchar glyph, ImU32 col, float font_size)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float side = ImMin(ImMin(r.GetWidth(), r.GetHeight()), font_size * 0.9f);
+    if (side < 4.0f)
+        return;
+
+    const ImVec2 c = r.GetCenter();
+    const float h = side * 0.5f;
+    const float t = ImMax(1.2f, side * 0.085f);
+    const float kPi = 3.14159265358979323846f;
+    auto P = [c, h](float x, float y) { return ImVec2(c.x + x * h, c.y + y * h); };
+    auto Seg = [dl, col, t](const ImVec2& a, const ImVec2& b) { dl->AddLine(a, b, col, t); };
+    auto Tri = [dl, col, t](const ImVec2& a, const ImVec2& b, const ImVec2& d)
+    {
+        const ImVec2 pts[3] = { a, b, d };
+        dl->AddPolyline(pts, 3, col, ImDrawFlags_Closed, t);
+    };
+
+    switch (glyph)
+    {
+    case Icon::GlobalNavButton:
+        Seg(P(-0.65f, -0.42f), P(0.65f, -0.42f));
+        Seg(P(-0.65f, 0.0f),  P(0.65f, 0.0f));
+        Seg(P(-0.65f, 0.42f), P(0.65f, 0.42f));
+        break;
+    case Icon::Add:
+        Seg(P(-0.62f, 0.0f), P(0.62f, 0.0f));
+        Seg(P(0.0f, -0.62f), P(0.0f, 0.62f));
+        break;
+    case Icon::Cancel:
+    case Icon::ChromeClose:
+        Seg(P(-0.52f, -0.52f), P(0.52f, 0.52f));
+        Seg(P(0.52f, -0.52f), P(-0.52f, 0.52f));
+        break;
+    case Icon::More:
+        dl->AddCircleFilled(P(-0.52f, 0.0f), h * 0.15f, col);
+        dl->AddCircleFilled(P(0.0f, 0.0f), h * 0.15f, col);
+        dl->AddCircleFilled(P(0.52f, 0.0f), h * 0.15f, col);
+        break;
+    case Icon::ChevronDown:
+        Seg(P(-0.5f, -0.25f), P(0.0f, 0.25f));
+        Seg(P(0.0f, 0.25f), P(0.5f, -0.25f));
+        break;
+    case Icon::ChevronUp:
+        Seg(P(-0.5f, 0.25f), P(0.0f, -0.25f));
+        Seg(P(0.0f, -0.25f), P(0.5f, 0.25f));
+        break;
+    case Icon::ChevronLeft:
+        Seg(P(0.25f, -0.5f), P(-0.25f, 0.0f));
+        Seg(P(-0.25f, 0.0f), P(0.25f, 0.5f));
+        break;
+    case Icon::ChevronRight:
+        Seg(P(-0.25f, -0.5f), P(0.25f, 0.0f));
+        Seg(P(0.25f, 0.0f), P(-0.25f, 0.5f));
+        break;
+    case Icon::CheckMark:
+        Seg(P(-0.62f, 0.02f), P(-0.18f, 0.46f));
+        Seg(P(-0.18f, 0.46f), P(0.66f, -0.44f));
+        break;
+    case Icon::Search:
+        dl->AddCircle(P(-0.18f, -0.18f), h * 0.5f, col, 20, t);
+        Seg(P(0.18f, 0.18f), P(0.68f, 0.68f));
+        break;
+    case Icon::Settings:
+        dl->AddCircle(c, h * 0.42f, col, 24, t);
+        dl->AddCircleFilled(c, h * 0.16f, col);
+        for (int i = 0; i < 8; i++)
+        {
+            const float a = i * kPi * 0.25f;
+            Seg(ImVec2(c.x + cosf(a) * h * 0.54f, c.y + sinf(a) * h * 0.54f),
+                ImVec2(c.x + cosf(a) * h * 0.78f, c.y + sinf(a) * h * 0.78f));
+        }
+        break;
+    case Icon::Refresh:
+    {
+        dl->PathClear();
+        dl->PathArcTo(c, h * 0.68f, -2.2f, 1.7f, 24);
+        dl->PathStroke(col, 0, t);
+        const float a = 1.7f;
+        const ImVec2 tip(c.x + cosf(a) * h * 0.68f, c.y + sinf(a) * h * 0.68f);
+        Tri(ImVec2(tip.x + cosf(a + kPi * 0.5f) * h * 0.42f, tip.y + sinf(a + kPi * 0.5f) * h * 0.42f),
+            ImVec2(tip.x + cosf(a + kPi * 0.78f) * h * 0.34f, tip.y + sinf(a + kPi * 0.78f) * h * 0.34f),
+            ImVec2(tip.x + cosf(a - kPi * 0.22f) * h * 0.34f, tip.y + sinf(a - kPi * 0.22f) * h * 0.34f));
+        break;
+    }
+    case Icon::Delete:
+        Seg(P(-0.66f, -0.52f), P(0.66f, -0.52f));
+        Seg(P(-0.22f, -0.52f), P(-0.22f, -0.72f));
+        Seg(P(-0.22f, -0.72f), P(0.22f, -0.72f));
+        Seg(P(0.22f, -0.72f), P(0.22f, -0.52f));
+        Seg(P(-0.5f, -0.38f), P(-0.4f, 0.68f));
+        Seg(P(-0.4f, 0.68f), P(0.4f, 0.68f));
+        Seg(P(0.4f, 0.68f), P(0.5f, -0.38f));
+        Seg(P(-0.16f, -0.14f), P(-0.12f, 0.4f));
+        Seg(P(0.16f, -0.14f), P(0.12f, 0.4f));
+        break;
+    case Icon::Save:
+        dl->AddRect(P(-0.68f, -0.68f), P(0.68f, 0.68f), col, h * 0.16f, 0, t);
+        dl->AddRect(P(-0.32f, -0.68f), P(0.32f, -0.16f), col, 0.0f, 0, t);
+        dl->AddRectFilled(P(-0.34f, 0.18f), P(0.34f, 0.68f), col, h * 0.08f);
+        break;
+    case Icon::Play:
+        dl->AddTriangleFilled(P(-0.42f, -0.6f), P(0.64f, 0.0f), P(-0.42f, 0.6f), col);
+        break;
+    case Icon::Pause:
+        dl->AddRectFilled(P(-0.5f, -0.6f), P(-0.14f, 0.6f), col);
+        dl->AddRectFilled(P(0.14f, -0.6f), P(0.5f, 0.6f), col);
+        break;
+    case Icon::Home:
+        Seg(P(-0.72f, -0.05f), P(0.0f, -0.72f));
+        Seg(P(0.0f, -0.72f), P(0.72f, -0.05f));
+        Seg(P(-0.5f, 0.08f), P(-0.5f, 0.68f));
+        Seg(P(-0.5f, 0.68f), P(0.5f, 0.68f));
+        Seg(P(0.5f, 0.68f), P(0.5f, 0.08f));
+        Seg(P(-0.16f, 0.68f), P(-0.16f, 0.24f));
+        Seg(P(-0.16f, 0.24f), P(0.16f, 0.24f));
+        Seg(P(0.16f, 0.24f), P(0.16f, 0.68f));
+        break;
+    case Icon::Contact:
+        dl->AddCircle(P(0.0f, -0.3f), h * 0.28f, col, 18, t);
+        dl->PathClear();
+        dl->PathArcTo(P(0.0f, 0.82f), h * 0.56f, -kPi * 1.15f, -kPi * 0.85f, 16);
+        dl->PathStroke(col, 0, t);
+        break;
+    case Icon::Calendar:
+        dl->AddRect(P(-0.68f, -0.52f), P(0.68f, 0.68f), col, h * 0.14f, 0, t);
+        Seg(P(-0.68f, -0.16f), P(0.68f, -0.16f));
+        Seg(P(-0.3f, -0.82f), P(-0.3f, -0.42f));
+        Seg(P(0.3f, -0.82f), P(0.3f, -0.42f));
+        break;
+    case Icon::Mail:
+        dl->AddRect(P(-0.7f, -0.46f), P(0.7f, 0.5f), col, h * 0.08f, 0, t);
+        Seg(P(-0.7f, -0.46f), P(0.0f, 0.1f));
+        Seg(P(0.0f, 0.1f), P(0.7f, -0.46f));
+        break;
+    case Icon::Info:
+        dl->AddCircle(c, h * 0.72f, col, 24, t);
+        dl->AddCircleFilled(P(0.0f, -0.32f), h * 0.1f, col);
+        Seg(P(0.0f, -0.08f), P(0.0f, 0.42f));
+        break;
+    case Icon::Warning:
+        Tri(P(0.0f, -0.7f), P(0.72f, 0.62f), P(-0.72f, 0.62f));
+        Seg(P(0.0f, -0.28f), P(0.0f, 0.14f));
+        dl->AddCircleFilled(P(0.0f, 0.4f), h * 0.09f, col);
+        break;
+    case Icon::ErrorBadge:
+        dl->AddCircle(c, h * 0.72f, col, 24, t);
+        Seg(P(-0.3f, -0.3f), P(0.3f, 0.3f));
+        Seg(P(0.3f, -0.3f), P(-0.3f, 0.3f));
+        break;
+    case Icon::ChromeMinimize:
+        Seg(P(-0.6f, 0.0f), P(0.6f, 0.0f));
+        break;
+    case Icon::ChromeMaximize:
+        dl->AddRect(P(-0.58f, -0.58f), P(0.58f, 0.58f), col, 0.0f, 0, t);
+        break;
+    case Icon::ChromeRestore:
+        dl->AddRect(P(-0.36f, -0.36f), P(0.68f, 0.68f), col, 0.0f, 0, t);
+        dl->AddRect(P(-0.68f, -0.68f), P(0.36f, 0.36f), col, 0.0f, 0, t);
+        break;
+    default:
+        // 未知码点: 中性占位(圆角小方框 + 中心点), 至少不显示缺字方框
+        dl->AddRect(P(-0.52f, -0.52f), P(0.52f, 0.52f), col, h * 0.22f, 0, t);
+        dl->AddCircleFilled(c, h * 0.13f, col);
+        break;
+    }
+}
+
+void DrawIconGlyph(const ImRect& r, ImWchar glyph, ImU32 col, float font_size)
+{
+    if (glyph == 0 || font_size <= 0.0f)
+        return;
+    if (IconFontHasGlyph(glyph, font_size))
+    {
+        char utf8[5] = {};
+        EncodeUtf8(glyph, utf8);
+        ImGui::PushFont(g_icon_font, font_size);
+        const ImVec2 sz = ImGui::CalcTextSize(utf8, nullptr, true);
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col));
+        ImGui::RenderText(ImVec2(r.GetCenter().x - sz.x * 0.5f, r.GetCenter().y - sz.y * 0.5f), utf8, nullptr, true);
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+        return;
+    }
+    // font_size 是 PushFont 用的未缩放基准字号; 矢量退化直接画在像素坐标里,
+    // 需要补上 ImGui 当前的全局字体缩放(FontScaleDpi / FontScaleMain 等)。
+    const float ui_scale = (ImGui::GetStyle().FontSizeBase > 0.0f)
+        ? (ImGui::GetFontSize() / ImGui::GetStyle().FontSizeBase) : 1.0f;
+    DrawIconVector(r, glyph, col, font_size * ui_scale);
+}
+
 // 标签置于控件上方(WinUI Header 模式)
 void PreLabel(const char* label)
 {
@@ -564,9 +758,57 @@ const char* AutoIconFont()
         "C:/Windows/Fonts/segmdl2.ttf",    // Segoe MDL2 Assets(Win10)
     };
     return EnvOrCandidates("FLUENT_FONT_ICONS", kCandidates, IM_COUNTOF(kCandidates));
-#else
+#elif defined(__APPLE__)
     const char* env = getenv("FLUENT_FONT_ICONS");
-    return FontFileReadable(env) ? env : nullptr;
+    if (FontFileReadable(env))
+        return env;
+    static const char* const kCandidates[] = {
+        "/Library/Fonts/Segoe Fluent Icons.ttf",
+        "/Library/Fonts/SegoeIcons.ttf",
+        "/Library/Fonts/segmdl2.ttf",
+    };
+    return FirstReadable(kCandidates, IM_COUNTOF(kCandidates));
+#else
+    // Linux 不预装 Segoe 图标字体, 但常见于 Wine 前缀 / 发行版的 Windows 字体包
+    // (如 /usr/share/fonts/WindowsFonts), 以及用户手工放进 ~/.local/share/fonts 的副本。
+    const char* env = getenv("FLUENT_FONT_ICONS");
+    if (FontFileReadable(env))
+        return env;
+    static const char* const kCandidates[] = {
+        "/usr/share/fonts/WindowsFonts/SegoeIcons.ttf",
+        "/usr/share/fonts/WindowsFonts/segmdl2.ttf",
+        "/usr/share/fonts/winfonts/SegoeIcons.ttf",
+        "/usr/share/fonts/winfonts/segmdl2.ttf",
+        "/usr/share/fonts/SegoeIcons.ttf",
+        "/usr/share/fonts/segmdl2.ttf",
+        "/usr/local/share/fonts/WindowsFonts/SegoeIcons.ttf",
+        "/usr/local/share/fonts/WindowsFonts/segmdl2.ttf",
+        "/usr/local/share/fonts/SegoeIcons.ttf",
+        "/usr/local/share/fonts/segmdl2.ttf",
+    };
+    if (const char* p = FirstReadable(kCandidates, IM_COUNTOF(kCandidates)))
+        return p;
+
+    const char* home = getenv("HOME");
+    if (home != nullptr && home[0] != '\0')
+    {
+        static const char* const kHomeRels[] = {
+            "/.local/share/fonts/SegoeIcons.ttf",
+            "/.local/share/fonts/segmdl2.ttf",
+            "/.fonts/SegoeIcons.ttf",
+            "/.fonts/segmdl2.ttf",
+            "/.wine/drive_c/windows/Fonts/SegoeIcons.ttf",
+            "/.wine/drive_c/windows/Fonts/segmdl2.ttf",
+        };
+        static char path_buf[1024];
+        for (int i = 0; i < IM_COUNTOF(kHomeRels); i++)
+        {
+            snprintf(path_buf, sizeof(path_buf), "%s%s", home, kHomeRels[i]);
+            if (FontFileReadable(path_buf))
+                return path_buf;
+        }
+    }
+    return nullptr;
 #endif
 }
 

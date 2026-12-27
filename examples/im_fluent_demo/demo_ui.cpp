@@ -55,6 +55,8 @@ void DrawFluentDemo()
     DemoMark("nav-views");
     if (Fluent::NavItem("扩展", Fluent::Icon::More, g_demo.nav_page == 6)) g_demo.nav_page = 6;
     DemoMark("nav-extended");
+    if (Fluent::NavItem("全部控件", 0xE71D, g_demo.nav_page == 7)) g_demo.nav_page = 7;
+    DemoMark("nav-all");
     if (Fluent::NavItem("通知与设置", Fluent::Icon::Info, g_demo.nav_page == 5)) g_demo.nav_page = 5;
     DemoMark("nav-notifications");
     Fluent::NavPaneFooter(1);
@@ -64,7 +66,7 @@ void DrawFluentDemo()
 
     // ---------------- 右侧内容列: 顶部菜单栏 + 可滚动内容 ----------------
     ImGui::SameLine(0, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f, 10.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(DemoSc(16.0f), DemoSc(10.0f)));
     // 子窗口默认会强制清零 WindowPadding, 必须显式加 AlwaysUseWindowPadding 才生效
     ImGui::BeginChild("fluent_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding,
                       ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -105,6 +107,7 @@ void DrawFluentDemo()
     case 4: DrawSettingsPage(); break;
     case 5: DrawNotificationsPage(); break;
     case 6: DrawExtendedPage(); break;
+    case 7: DrawAllControlsPage(); break;
     default: break;
     }
 
@@ -138,12 +141,21 @@ void DrawFluentDemo()
         Fluent::DialogResult r3 = Fluent::EndDialog();
         if (r3 != Fluent::DialogResult::None) res = r3;
     }
+    if (Fluent::BeginDialog("all_yesno", "是否保存更改?"))
+    {
+        Fluent::TextBody("这是 DialogButtons::YesNo 的示例: 只有“是”和“否”两个按钮。");
+        Fluent::DialogFooter(Fluent::DialogButtons::YesNo);
+    }
+    {
+        Fluent::DialogResult r4 = Fluent::EndDialog();
+        if (r4 != Fluent::DialogResult::None) res = r4;
+    }
     if (res != Fluent::DialogResult::None)
         g_demo.last_result = res;
 
     ImGui::End();
 
     // ---- Toast / MessageBar 画在所有窗口之后, 保证浮在最上层 ----
-    Fluent::Toasts().Render(ImVec2(-16.0f, -16.0f));
+    Fluent::Toasts().Render(ImVec2(-DemoSc(16.0f), -DemoSc(16.0f)));
     Fluent::MessageBars().Render(Fluent::TitleBarHeight());
 }

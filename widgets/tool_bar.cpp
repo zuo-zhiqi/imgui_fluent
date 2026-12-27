@@ -19,16 +19,7 @@ void ToolBarNextItem()
 
 void DrawGlyph(ImWchar glyph, const ImRect& r, const ImVec4& col, float size)
 {
-    char utf8[5] = {};
-    EncodeUtf8(glyph, utf8);
-    if (g_icon_font)
-        ImGui::PushFont(g_icon_font, size);
-    const ImVec2 sz = ImGui::CalcTextSize(utf8);
-    ImGui::PushStyleColor(ImGuiCol_Text, col);
-    ImGui::RenderText(ImVec2(r.GetCenter().x - sz.x * 0.5f, r.GetCenter().y - sz.y * 0.5f), utf8);
-    ImGui::PopStyleColor();
-    if (g_icon_font)
-        ImGui::PopFont();
+    DrawIconGlyph(r, glyph, U32(col), size);
 }
 
 } // namespace
@@ -94,7 +85,11 @@ bool ToolButton(const char* label, ImWchar glyph, bool selected, bool has_menu, 
     if (glyph != 0)
     {
         const ImRect ir(x, r.Min.y, x + icon_sz, r.Max.y);
-        DrawGlyph(glyph, ir, txt_icon, ImGui::GetStyle().FontSizeBase * (icon_sz / 16.0f) * 1.5f);
+        // icon_sz 已经按 DPI 缩放过, 而 PushFont 的字号还会再经过 FontScaleDpi,
+        // 因此这里用逻辑度量 g_metrics.IconSize 计算基准字号, 避免重复缩放。
+        // 也不再乘 1.5: Segoe Fluent Icons 的字形墨迹接近整个 em, 24 逻辑像素会撑出 16 的图标槽位,
+        // 看上去比旁边的标签大一圈; 按 IconSize 本身绘制才和文字/槽位协调。
+        DrawGlyph(glyph, ir, txt_icon, ImGui::GetStyle().FontSizeBase * (g_metrics.IconSize / 16.0f));
         x += icon_sz + (tsz.x > 0.0f ? Sc(6.0f) : 0.0f);
     }
     if (tsz.x > 0.0f)

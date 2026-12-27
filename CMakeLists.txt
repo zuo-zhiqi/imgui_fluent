@@ -20,7 +20,7 @@ endif()
 
 get_filename_component(FLUENT_IMGUI_DEFAULT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(FLUENT_IMGUI_ROOT "${FLUENT_IMGUI_DEFAULT_ROOT}" CACHE PATH "Dear ImGui 源码根目录")
-option(FLUENT_BUILD_DEMO "构建 examples/im_fluent_demo(Win32 + DirectX 11)" OFF)
+option(FLUENT_BUILD_DEMO "构建 examples/im_fluent_demo(Windows: Win32 + DirectX 11; 其他平台: SDL2 + OpenGL 3)" OFF)
 option(FLUENT_BUILD_TESTS "构建 fluent_tests(无渲染后端的 headless 单元测试)" OFF)
 option(FLUENT_IMGUI_FETCH "本地找不到 Dear ImGui 源码时用 FetchContent 拉取" ON)
 set(FLUENT_IMGUI_FETCH_URL "https://github.com/ocornut/imgui.git" CACHE STRING

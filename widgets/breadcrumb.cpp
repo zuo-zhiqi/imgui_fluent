@@ -16,16 +16,7 @@ float ChevronWidth() { return Sc(16.0f); }
 
 void DrawChevron(const ImRect& r)
 {
-    char glyph[5] = {};
-    EncodeUtf8(kChevron, glyph);
-    if (g_icon_font)
-        ImGui::PushFont(g_icon_font, ImGui::GetStyle().FontSizeBase * 0.72f);
-    const ImVec2 sz = ImGui::CalcTextSize(glyph);
-    ImGui::PushStyleColor(ImGuiCol_Text, g_palette.TextTertiary);
-    ImGui::RenderText(ImVec2(r.GetCenter().x - sz.x * 0.5f, r.GetCenter().y - sz.y * 0.5f), glyph);
-    ImGui::PopStyleColor();
-    if (g_icon_font)
-        ImGui::PopFont();
+    DrawIconGlyph(r, kChevron, U32(g_palette.TextTertiary), ImGui::GetStyle().FontSizeBase * 0.72f);
 }
 
 bool CrumbButton(const char* text, int slot, bool current, float width)

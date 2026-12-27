@@ -5,6 +5,14 @@
 #include "imgui.h"
 #include "im_fluent.h"
 
+// demo 里大量显式宽度/高度/间距按 1x 字体排版编写; 高 DPI 下必须一起放大。
+// 口径与 Fluent 内部的 Sc() 一致: 逻辑像素 * 当前全局字体缩放。
+inline float DemoSc(float logical)
+{
+    const float base = ImGui::GetStyle().FontSizeBase;
+    return base > 0.0f ? logical * (ImGui::GetFontSize() / base) : logical;
+}
+
 // ---- 脚本化运行的参数(demo_options.cpp 解析) ----
 struct DemoOptions {
     int         page       = -1;      // -1 = 保持默认(主页)
@@ -65,10 +73,23 @@ struct DemoState {
     ImGuiKeyChord ext_hotkey = ImGuiMod_Ctrl | ImGuiKey_S;
     char  ext_suggest[64]   = "fl";
     Fluent::DialogResult last_result = Fluent::DialogResult::None;
+    // ---- 全部控件页 ----
+    int    all_input_int    = 42;
+    float  all_input_float  = 12.5f;
+    double all_input_double = 3.14159;
+    int    all_combo        = 0;
+    bool   all_rb_bool_a    = true;
+    bool   all_rb_bool_b    = false;
+    bool   all_list_a       = true;
+    bool   all_list_b       = false;
+    bool   all_tab_close    = true;
+    char   all_password[64] = "s3cr3t";
+    char   all_search[64]   = "flu";
+    int    all_search_sel   = -1;
 };
 extern DemoState g_demo;
 
-// ---- 主窗口动作(main.cpp 实现; 界面代码不直接碰 HWND) ----
+// ---- 主窗口动作(main.cpp / main_sdl.cpp 按平台实现; 界面代码不直接碰窗口句柄) ----
 void DemoWindowMinimize();
 void DemoWindowToggleMaximize();
 void DemoWindowClose();
@@ -84,6 +105,7 @@ void DrawViewsPage();
 void DrawSettingsPage();
 void DrawNotificationsPage();
 void DrawExtendedPage();
+void DrawAllControlsPage();
 
 // 多个页面复用的卡片
 void DrawAppearanceCard();
