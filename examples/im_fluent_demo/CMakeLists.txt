@@ -44,7 +44,7 @@ if (WIN32)
 
     # main.cpp 里的 #pragma comment(lib, "d3d11.lib") 只对 MSVC 生效, MinGW 要显式给;
     # dwmapi / d3dcompiler 由 imgui_impl_win32 / imgui_impl_dx11 需要。
-    target_link_libraries(im_fluent_demo PRIVATE d3d11 dwmapi d3dcompiler)
+    target_link_libraries(im_fluent_demo PRIVATE d3d11 dwmapi d3dcompiler winmm)
 else()
     # SDL2: 优先用发行版自带的 CMake 包(SDL2::SDL2), 找不到再用 pkg-config
     find_package(SDL2 QUIET)

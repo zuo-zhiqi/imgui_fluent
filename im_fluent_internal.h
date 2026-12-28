@@ -108,6 +108,20 @@ void DrawFocusRing(const ImRect& r, float rounding);
 // 不检查 IsItemFocused 的焦点环绘制: 调用方已自行判断某个非"最后一项"的按钮获得焦点时使用。
 void DrawFocusRingAt(const ImRect& r, float rounding);
 
+// 在 popup 窗口内部调用: 本帧若点击了弹层外部(且不在 ignore_rect 内), 立刻 CloseCurrentPopup()。
+// 不依赖弹层是否取得焦点, 修复 NoFocusOnAppearing 的弹层在父窗口已聚焦时点空白关不掉的问题。
+inline bool ClosePopupOnOutsideClick(const ImRect* ignore_rect = nullptr)
+{
+    if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+        return false;
+    if (ignore_rect != nullptr && ignore_rect->Contains(ImGui::GetMousePos()))
+        return false;
+    if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows))
+        return false;
+    ImGui::CloseCurrentPopup();
+    return true;
+}
+
 // 覆盖层控件(在 Dummy 占好的区域上叠按钮)画完后恢复布局光标: 先把 CursorMaxPos 推到目标
 // 位置再 SetCursorScreenPos, 避免 ImGui 的 "SetCursorPos to extend window boundaries" 断言。
 inline void RestoreCursorAfterOverlay(const ImVec2& pos)

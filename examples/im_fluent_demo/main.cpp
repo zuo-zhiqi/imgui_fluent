@@ -30,9 +30,12 @@
 #include "imgui_impl_dx11.h"
 #include "platform/win32_title_bar.h"
 #include <d3d11.h>
+#include <mmsystem.h> // timeBeginPeriod / timeEndPeriod(winmm)
+#include <algorithm>
 #include <stdio.h>
 
 #pragma comment(lib, "d3d11.lib")
+#pragma comment(lib, "winmm.lib")
 
 // ---------------------------------------------------------- D3D 状态 ----
 
@@ -42,6 +45,12 @@ static IDXGISwapChain*         g_pSwapChain = nullptr;
 static UINT                    g_ResizeWidth = 0, g_ResizeHeight = 0;
 static ID3D11RenderTargetView* g_mainRenderTargetView = nullptr;
 static HWND                    g_main_hwnd = nullptr;   // 标题栏三个按钮要操作宿主窗口
+static bool                    g_imgui_ready = false;    // 后端就绪后 WndProc 里才允许主动渲染
+static bool                    g_rendering_frame = false;
+static bool                    g_probe_failed_exit = false;
+static bool                    g_resize_timer_active = false;
+
+static void RenderFrame();
 
 // ---- 标题栏按钮的动作: 界面代码不直接碰 HWND ----
 void DemoWindowMinimize() { ::ShowWindow(g_main_hwnd, SW_MINIMIZE); }
@@ -115,6 +124,40 @@ static void CleanupRenderTarget()
 // 由 imgui_impl_win32.cpp 提供
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+// 拖动/缩放窗口时 Windows 会进入模态循环, 主循环里的 PeekMessage 收不到消息,
+// 界面就停止更新。但窗口过程仍会收到 WM_SIZE/WM_PAINT/WM_TIMER, 由这些入口主动渲染一帧。
+constexpr UINT_PTR kResizeTimerId = 0x5A17;
+
+static UINT GetResizeTimerIntervalMs(HWND hwnd)
+{
+    UINT interval_ms = 16; // 查询失败时约 60Hz
+    HMONITOR monitor = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    if (monitor != nullptr)
+    {
+        MONITORINFOEXW info{};
+        info.cbSize = sizeof(info);
+        if (::GetMonitorInfoW(monitor, &info))
+        {
+            DEVMODEW mode{};
+            mode.dmSize = sizeof(mode);
+            if (::EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode) &&
+                mode.dmDisplayFrequency > 1)
+            {
+                const UINT per_frame = 1000U / mode.dmDisplayFrequency;
+                interval_ms = std::clamp(per_frame < 1U ? 1U : per_frame, 1U, 100U);
+            }
+        }
+    }
+    return interval_ms;
+}
+
+static void TriggerFrameRender()
+{
+    if (!g_imgui_ready || g_rendering_frame)
+        return;
+    RenderFrame();
+}
+
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     if (ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam))
@@ -127,21 +170,108 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
     switch (msg)
     {
+    case WM_ENTERSIZEMOVE:
+        ::timeBeginPeriod(1); // 模态循环期间提高定时器精度
+        ::SetTimer(hWnd, kResizeTimerId, GetResizeTimerIntervalMs(hWnd), nullptr);
+        g_resize_timer_active = true;
+        break;
+    case WM_EXITSIZEMOVE:
+        if (g_resize_timer_active)
+        {
+            ::KillTimer(hWnd, kResizeTimerId);
+            ::timeEndPeriod(1);
+            g_resize_timer_active = false;
+        }
+        break;
+    case WM_TIMER:
+        if (wParam == kResizeTimerId)
+        {
+            TriggerFrameRender();
+            return 0;
+        }
+        break;
     case WM_SIZE:
         if (wParam == SIZE_MINIMIZED)
             return 0;
         g_ResizeWidth = (UINT)LOWORD(lParam);
         g_ResizeHeight = (UINT)HIWORD(lParam);
+        TriggerFrameRender(); // 模态缩放循环里立即重画, 不等主循环
         return 0;
+    case WM_ERASEBKGND:
+        return 1; // 背景交给 DX11/ImGui 画, 阻止 GDI 擦除造成闪烁
+    case WM_PAINT:
+    {
+        PAINTSTRUCT ps;
+        HDC hdc = ::BeginPaint(hWnd, &ps);
+        if (g_imgui_ready)
+        {
+            ::EndPaint(hWnd, &ps);
+            TriggerFrameRender();
+        }
+        else
+        {
+            // 后端尚未就绪时用深色底填充新露出的客户区, 避免黑屏
+            ::FillRect(hdc, &ps.rcPaint, (HBRUSH)::GetStockObject(BLACK_BRUSH));
+            ::EndPaint(hWnd, &ps);
+        }
+        return 0;
+    }
     case WM_SYSCOMMAND:
         if ((wParam & 0xfff0) == SC_KEYMENU)
             return 0;
         break;
     case WM_DESTROY:
+        if (g_resize_timer_active)
+        {
+            ::KillTimer(hWnd, kResizeTimerId);
+            ::timeEndPeriod(1);
+            g_resize_timer_active = false;
+        }
         ::PostQuitMessage(0);
         return 0;
     }
     return ::DefWindowProcW(hWnd, msg, wParam, lParam);
+}
+
+// 渲染一帧的公共逻辑: 主循环与窗口过程的拖动/缩放回调共用。
+static void RenderFrame()
+{
+    if (!g_imgui_ready || g_rendering_frame)
+        return;
+    g_rendering_frame = true;
+
+    if (g_ResizeWidth != 0 && g_ResizeHeight != 0)
+    {
+        CleanupRenderTarget();
+        g_pSwapChain->ResizeBuffers(0, g_ResizeWidth, g_ResizeHeight, DXGI_FORMAT_UNKNOWN, 0);
+        g_ResizeWidth = g_ResizeHeight = 0;
+        CreateRenderTarget();
+    }
+
+    ImGui_ImplDX11_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+
+    // 合成鼠标: 事件只写进 ImGui 的队列, 真实光标一动不动。
+    ImGuiIO& io = ImGui::GetIO();
+    ProbeInject(io);
+
+    ImGui::NewFrame();
+
+    DrawFluentDemo();
+
+    if (ProbeFailed())
+        g_probe_failed_exit = true;
+
+    ImGui::Render();
+    const float v = g_demo.dark_theme ? 0.075f : 0.88f;
+    const float bg[4] = { v, v, v, 1.0f };
+    g_pd3dDeviceContext->OMSetRenderTargets(1, &g_mainRenderTargetView, nullptr);
+    g_pd3dDeviceContext->ClearRenderTargetView(g_mainRenderTargetView, bg);
+    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+
+    g_pSwapChain->Present(1, 0);
+
+    g_rendering_frame = false;
 }
 
 // ---------------------------------------------------------- 入口 ----
@@ -200,6 +330,7 @@ int main(int argc, char** argv)
 
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_pd3dDevice, g_pd3dDeviceContext);
+    g_imgui_ready = true; // 此后 WndProc 里的 WM_SIZE/WM_PAINT/WM_TIMER 可以主动渲染
 
     ProbeSetTarget(g_opt.click ? g_opt.click : g_opt.hover);
 
@@ -217,40 +348,16 @@ int main(int argc, char** argv)
         if (done)
             break;
 
-        if (g_ResizeWidth != 0 && g_ResizeHeight != 0)
-        {
-            CleanupRenderTarget();
-            g_pSwapChain->ResizeBuffers(0, g_ResizeWidth, g_ResizeHeight, DXGI_FORMAT_UNKNOWN, 0);
-            g_ResizeWidth = g_ResizeHeight = 0;
-            CreateRenderTarget();
-        }
+        RenderFrame();
 
-        ImGui_ImplDX11_NewFrame();
-        ImGui_ImplWin32_NewFrame();
-
-        // 合成鼠标: 事件只写进 ImGui 的队列, 真实光标一动不动。
-        ProbeInject(io);
-
-        ImGui::NewFrame();
-
-        DrawFluentDemo();
-
-        if (ProbeFailed())
+        if (g_probe_failed_exit)
             done = true; // 再等下去也没有意义
-
-        ImGui::Render();
-        const float v = g_demo.dark_theme ? 0.075f : 0.88f;
-        const float bg[4] = { v, v, v, 1.0f };
-        g_pd3dDeviceContext->OMSetRenderTargets(1, &g_mainRenderTargetView, nullptr);
-        g_pd3dDeviceContext->ClearRenderTargetView(g_mainRenderTargetView, bg);
-        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-
-        g_pSwapChain->Present(1, 0);
 
         if (g_opt.exit_after > 0.0f && ImGui::GetTime() >= g_opt.exit_after)
             done = true;
     }
 
+    g_imgui_ready = false; // 停止窗口过程里的主动渲染, 之后才能安全销毁后端
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();

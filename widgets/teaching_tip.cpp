@@ -81,6 +81,8 @@ bool TeachingTip(const char* id, bool* is_open, const char* title, const char* b
             *is_open = false;
             ImGui::CloseCurrentPopup();
         }
+        if (ClosePopupOnOutsideClick(nullptr))
+            *is_open = false;
         const ImVec2 p = ImGui::GetWindowPos();
         const ImRect r(p, ImVec2(p.x + card_w, p.y + card_h));
         ImGui::Dummy(ImVec2(card_w, card_h));

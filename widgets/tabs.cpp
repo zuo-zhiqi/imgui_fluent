@@ -35,13 +35,32 @@ void EndTabItem()
 
 bool BeginTabItemDirty(const char* label, bool dirty, bool* p_open, ImGuiTabItemFlags flags)
 {
-    const bool open = ImGui::BeginTabItem(label, p_open, flags);
+    if (label == nullptr) label = "";
+    const char* visible_end = ImGui::FindRenderedTextEnd(label);
+    // 无论 dirty 与否都预留固定宽度(三个空格)的标记位, 这样标签 ID 在 dirty 切换时保持不变,
+    // 圆点也不会叠在最后一个字上。空格插在隐藏 ID("##") 之前。
+    char buf[512];
+    const size_t vis_len = (size_t)(visible_end - label);
+    if (label[0] != '\0' && vis_len + 3 + strlen(visible_end) < sizeof(buf))
+    {
+        memcpy(buf, label, vis_len);
+        memcpy(buf + vis_len, "   ", 3);
+        strcpy(buf + vis_len + 3, visible_end);
+    }
+    else
+    {
+        ImStrncpy(buf, label, sizeof(buf));
+    }
+
+    const bool open = ImGui::BeginTabItem(buf, p_open, flags);
     if (dirty)
     {
-        // BeginTabItem 之后 LastItemData 就是刚画的标签矩形, 直接在它上面叠一个圆点
+        // BeginTabItem 之后 LastItemData 就是刚画的标签矩形; 文本从 FramePadding.x 开始。
         const ImRect r(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         const float rad = ImMax(2.0f, Sc(3.0f));
-        const float x = r.Max.x - Sc(p_open != NULL ? 22.0f : 12.0f);
+        const float text_w = ImGui::CalcTextSize(label, visible_end).x;
+        const float gap_w = ImGui::CalcTextSize("   ").x;
+        const float x = r.Min.x + ImGui::GetStyle().FramePadding.x + text_w + gap_w * 0.5f;
         ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(x, r.GetCenter().y), rad,
                                                     U32(g_palette.AccentText), 16);
     }

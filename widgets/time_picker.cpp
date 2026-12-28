@@ -108,6 +108,7 @@ bool TimePicker(const char* label, int* hour, int* minute, int* second)
                                          ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                                          ImGuiWindowFlags_AlwaysAutoResize))
     {
+        ClosePopupOnOutsideClick(&r);
         const TimeItems& items = GetTimeItems();
         int hh = *hour, mm = *minute, ss = second ? *second : 0;
         if (Roller("时", items.hours, 24, &hh, 3, col_w)) { *hour = hh; changed = true; }

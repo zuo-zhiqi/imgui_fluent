@@ -177,6 +177,7 @@ bool CalendarPicker(const char* label, int* year, int* month, int* day)
     if (ImGui::BeginPopupEx(popup_id, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                          ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize))
     {
+        ClosePopupOnOutsideClick(&r);
         int view_y = st->GetInt(view_y_key, sel_y);
         int view_m = st->GetInt(view_m_key, sel_m);
         const ImVec2 origin = ImGui::GetCursorScreenPos();

@@ -35,6 +35,7 @@ bool TableSelectableRow(const char* id, bool selected)
 {
     if (id == nullptr) id = "##row";
     ImGui::TableSetColumnIndex(0);
+    const ImVec2 cell_start = ImGui::GetCursorScreenPos();
     ImGui::PushID(id);
     ImGui::PushStyleColor(ImGuiCol_Header, g_palette.SelectionFill);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, g_palette.SubtleHover);
@@ -45,6 +46,9 @@ bool TableSelectableRow(const char* id, bool selected)
                                            ImGuiSelectableFlags_SelectOnNav);
     ImGui::PopStyleColor(4);
     ImGui::PopID();
+    // Selectable 会把第 0 列的光标推到下一行; 复原到单元格顶部, 否则后面 TableSetColumnIndex(0)
+    // 的正文会掉到整行数据下面, 而第 1/2 列还在上面(同一行文字高低不齐)。
+    ImGui::SetCursorScreenPos(cell_start);
     return clicked;
 }
 

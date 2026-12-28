@@ -47,6 +47,21 @@
 
 ### 修复
 
+- **Windows 拖动/缩放窗口时界面冻结**: 以前模态 move/size 循环阻塞主循环里的 `PeekMessage`，DX11 渲染不再推进。
+  `examples/im_fluent_demo/main.cpp` 的窗口过程现在在 `WM_ENTERSIZEMOVE` 启动按显示器刷新率推算间隔的定时器
+  (配合 `timeBeginPeriod(1)`), 在 `WM_TIMER`/`WM_SIZE`/`WM_PAINT` 里通过抽出的 `RenderFrame()` 主动渲染一帧;
+  `WM_EXITSIZEMOVE`/`WM_DESTROY` 收尾。CMake 为 Windows 演示程序补链 `winmm`。
+- **CommandBar 悬停高亮不透明**: `DrawCommandItem` 对已带 alpha 的 `SubtleHover/Pressed` 令牌用了覆盖式
+  `WithAlpha(token, 1.0)`，悬停时按钮被纯白/纯黑填满、图标文字看不见；改为乘原有 alpha。
+- **ListView 选中框套两层**: 去掉选中行自身的描边(只保留选底色+左侧强调条)，并让
+  `DrawFocusRingAt` 仅在键盘/手柄导航(`io.NavVisible`)时绘制焦点环，鼠标点击不再出现外圈粗框。
+- **时间/日期/建议框/TeachingTip 弹层点空白不关闭**: 这些 `NoFocusOnAppearing` 弹层在父窗口已聚焦时
+  外部点击不会触发 ImGui 的焦点切换关闭；现在 popup 内显式检测外部点击并 `CloseCurrentPopup()`
+  (忽略触发字段本身), TimePicker/CalendarPicker/SuggestBox/TeachingTip 都修复。
+- **Tab 未保存圆点压字**: `BeginTabItemDirty` 在标签文字后固定预留 3 个空格的槽位(插在 `##` 之前,
+  保持标签 ID 稳定), 圆点画在槽位中央, 不再贴到最后一个字上。
+- **表格同一行文字高低不齐**: `TableSelectableRow` 提交全行 Selectable 后把第 0 列光标复原到单元格
+  顶部, 否则第 0 列正文被挤到下一行而第 1/2 列还在行首; `TableRowTint` 与各列文本现在同一基线。
 - **“复”等汉字显示偏窄**: `LoadFonts()` 加载 Noto Sans CJK 的 `.ttc` 合集时没有指定 `FontNo`, ImGui 默认
   取到 face 0(日文 JP face), 其中“复”等字形墨迹明显偏窄(混在中文里像被压扁)。现在对 Noto CJK 合集显式选择
   简体中文 face(SC, `FontNo=2`), 常规/粗体合并与中文字体兜底主字体三处都处理; 修复后“复”与“文/选/制”等

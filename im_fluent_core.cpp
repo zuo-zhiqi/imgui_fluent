@@ -235,6 +235,10 @@ void DrawBottomBorder(ImDrawList* dl, const ImRect& r, float rounding, ImU32 col
 // io.NavVisible(仅键盘/手柄导航时为 true), 否则点一下就会套一圈白框。
 void DrawFocusRingAt(const ImRect& r, float rounding)
 {
+    // 鼠标点击时 ImGui 会把 NavVisible 置 false; 只有键盘/手柄导航才画焦点环。
+    // 否则点击选中 ListView 行后, 选中框外面会再套一圈粗 FocusBorder。
+    if (!ImGui::GetIO().NavVisible)
+        return;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float t = ImMax(1.0f, Sc(2.0f));
     const float gap = ImMax(1.0f, Sc(1.0f));
@@ -244,7 +248,7 @@ void DrawFocusRingAt(const ImRect& r, float rounding)
 
 void DrawFocusRing(const ImRect& r, float rounding)
 {
-    if (!ImGui::GetIO().NavVisible || !ImGui::IsItemFocused())
+    if (!ImGui::IsItemFocused())
         return;
     DrawFocusRingAt(r, rounding);
 }

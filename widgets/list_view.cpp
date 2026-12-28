@@ -142,8 +142,6 @@ bool ListViewItem(int index, const char* label, ImGuiSelectionBasicStorage* sele
     dl->AddRectFilled(r.Min, r.Max, U32(Mix(base, g_palette.SelectionFill, as)), rounding);
     if (as > 0.01f)
     {
-        dl->AddRect(r.Min + ImVec2(0.5f, 0.5f), r.Max - ImVec2(0.5f, 0.5f), U32(WithAlpha(g_palette.ControlBorder, as)),
-                    rounding, 0, ImMax(1.0f, Sc(1.0f)));
         const float bar_h = ImMax(Sc(12.0f), r.GetHeight() * 0.40f) * as;
         const float bar_w = ImMax(2.0f, Sc(3.0f));
         const float bx = r.Min.x + Sc(3.0f);

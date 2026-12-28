@@ -25,14 +25,17 @@ void DrawCommandItem(ImDrawList* dl, const ImRect& r, const CommandBarItem& item
                      float ah, float ap, bool disabled)
 {
     const float a = disabled ? ImGui::GetStyle().DisabledAlpha : 1.0f;
-    const ImVec4 fill = Mix(Mix(ImVec4(0, 0, 0, 0), WithAlpha(g_palette.SubtleHover, a), ah),
-                            WithAlpha(g_palette.SubtlePressed, a), ap);
+    // 注意: WithAlpha 是覆盖 alpha, 不是乘系数。SubtleHover/Pressed 自带很低的 alpha,
+    // 之前直接 WithAlpha(token, 1.0) 把悬停底色变成了不透明纯白/纯黑, 文字都看不见了。
+    const ImVec4 hover_bg = WithAlpha(g_palette.SubtleHover, g_palette.SubtleHover.w * a);
+    const ImVec4 press_bg = WithAlpha(g_palette.SubtlePressed, g_palette.SubtlePressed.w * a);
+    const ImVec4 fill = Mix(Mix(ImVec4(0, 0, 0, 0), hover_bg, ah), press_bg, ap);
     dl->AddRectFilled(r.Min, r.Max, U32(fill), Sc(g_metrics.CornerRadius));
     const float pad = Sc(9.0f);
     const float icon_sz = Sc(g_metrics.IconSize);
     const char* text = item.label ? item.label : "";
     const bool icon_only = !show_labels && item.glyph != 0;
-    const ImVec4 txt = WithAlpha(g_palette.TextPrimary, a);
+    const ImVec4 txt = WithAlpha(g_palette.TextPrimary, g_palette.TextPrimary.w * a);
     if (icon_only)
     {
         const float side = ImMin(icon_sz, r.GetHeight() - Sc(10.0f));
@@ -47,7 +50,7 @@ void DrawCommandItem(ImDrawList* dl, const ImRect& r, const CommandBarItem& item
     if (item.glyph != 0)
     {
         const ImRect ir(ImVec2(x, r.GetCenter().y - icon_sz * 0.5f), ImVec2(x + icon_sz, r.GetCenter().y + icon_sz * 0.5f));
-        DrawIconGlyph(ir, item.glyph, U32(WithAlpha(g_palette.TextPrimary, a)),
+        DrawIconGlyph(ir, item.glyph, U32(txt),
                       ImGui::GetStyle().FontSizeBase * (g_metrics.IconSize / 16.0f));
         x += icon_sz + (tw > 0.0f ? Sc(6.0f) : 0.0f);
     }

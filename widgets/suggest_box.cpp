@@ -58,6 +58,8 @@ bool SuggestBox(const char* label, char* buf, size_t buf_size,
                             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                             ImGuiWindowFlags_NoNav))
     {
+        const ImRect field_r(rmin, rmax);
+        ClosePopupOnOutsideClick(&field_r);
         int matches[16];
         int nmatch = 0;
         for (int i = 0; i < count && nmatch < IM_COUNTOF(matches); i++)
